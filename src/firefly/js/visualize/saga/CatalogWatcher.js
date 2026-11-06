@@ -270,9 +270,7 @@ function attachToCatalog(tbl_id, payload) {
             .forEach( (plotId) => dispatchAttachLayerToPlot(dl.drawLayerId, plotId) );
         return;
     }
-    plotIdAry.forEach( (plotId, idx) => {
-        const r= (wpRequest || wpRequestAry?.[idx] || redReq || blueReq || greenReq);
-        if (!r || r.getAttributes[PlotAttribute.RELATED_TABLE_ID]===tbl_id) return; //Don't overlay catalogs on image data products
+    plotIdAry.forEach( (plotId) => {
         const pv= getPlotViewById(visRoot(), plotId);
         if (pv?.plotViewCtx?.useForCoverage) return;
         dispatchAttachLayerToPlot(dl.drawLayerId, plotId,false, shouldDlBeVisible(dl,pv));

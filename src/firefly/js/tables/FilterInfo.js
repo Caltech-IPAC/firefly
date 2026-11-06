@@ -39,7 +39,7 @@ Examples:
 export const NULL_TOKEN = '%NULL';          // need to match DbAdapter.NULL_TOKEN
 
 // condition separator
-const COND_SEP = new RegExp('( and | or )', 'i');
+export const COND_SEP = new RegExp('( and | or )', 'i');
 
 export function getFiltersAsSql(tbl_id) {
     const filters = get(getTblById(tbl_id), 'request.filters', '').split(FILTER_SEP);

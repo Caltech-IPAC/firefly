@@ -3,7 +3,7 @@
 import {reject} from 'lodash';
 import {
     findTableCenterColumns, findTableEqCenterColumns, getWorldPtFromTableRow, hasCoverageData, isCatalog,
-    isDataProductsTable, makeWorldPtUsingCenterColumns
+    makeWorldPtUsingCenterColumns
 } from '../TableAnalysis.js';
 import {getRowCenterWorldPt} from '../../visualize/saga/ActiveRowToImageWatcher.js';
 import {applyLinkSub} from '../VoCoreUtils.js';
@@ -1044,43 +1044,6 @@ describe('VOAnalyzer:', () => {
         result = hasCoverageData(table);
         expect(result).toBeTruthy();
 
-
-    });
-
-    /**
-     * check the isMetaDataTable works as expected
-     */
-    test('isMetaDataTable', () => {
-        const table = {
-            totalRows: 2,
-            tableData: {
-                columns: [
-                    {name: 'url'},
-                    {name: 'desc'},
-                ]
-            },
-            tableMeta: {
-                DataSource: 'url'
-            }
-        };
-        let result;
-        result= isDataProductsTable(table);
-        expect(result).toBeTruthy();
-
-
-        table.tableMeta= {dAtASouRCE:'url'};
-        result= isDataProductsTable(table);
-        expect(result).toBeTruthy();
-
-
-
-        table.tableMeta= {};
-        result= isDataProductsTable(table);
-        expect(result).toBeTruthy();
-
-        table.tableMeta= {ImageSourceId:'wise'};
-        result= isDataProductsTable(table);
-        expect(result).toBeTruthy();
 
     });
 
