@@ -436,59 +436,6 @@ public class StringUtils {
         return sb.toString();
     }
 
-    public static String getMegSizeAsString(long size) {
-        return getSizeAsString(size,false,MEG);
-    }
-
-    public static String getKBSizeAsString(long size) {
-        return getSizeAsString(size,false,K);
-    }
-
-    public static String getSizeAsString(long size) {
-        return getSizeAsString(size,false);
-    }
-    public static String getSizeAsString(long size, boolean verbose) {
-        return getSizeAsString(size, verbose, BYTE);
-
-    }
-
-    private static String getSizeAsString(long size, boolean verbose, long inUnit) {
-
-
-        long meg= MEG/inUnit;
-        long megTenth= MEG_TENTH/inUnit;
-        long gig= GIG/inUnit;
-        long gigHundredth= GIG_HUNDREDTH/inUnit;
-
-
-        String retval= "0";
-        String kStr= "K";
-        String mStr= "M";
-        String gStr= "G";
-        if (verbose) {
-            kStr= " K";
-            mStr= " MB";
-            gStr= " GB";
-        }
-
-        if (size > 0 && size < (1*meg)) {
-            retval= ((size / K) + 1) + kStr;
-        }
-        else if (size >= (1*meg) && size <  (2*gig) ) {
-            long megs = size / meg;
-            long remain= size % meg;
-            long decimal = remain / megTenth;
-            retval= megs +"."+ decimal + mStr;
-        }
-        else if (size >= (2*gig) ) {
-            long gigs = size /gig;
-            long remain= size %gig;
-            long decimal = remain / gigHundredth;
-            retval= gigs +"."+ decimal + gStr;
-        }
-        return retval;
-    }
-
     public static String toString(Object obj) {
         return obj == null ? "null" : obj.getClass().getName() + "@" + Integer.toHexString(obj.hashCode());
     }

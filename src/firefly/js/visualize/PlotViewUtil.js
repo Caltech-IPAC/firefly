@@ -106,6 +106,16 @@ export function refreshP(plotOrPv) {
 }
 
 /**
+ * Look up a plot view by id. Unlike currentP(), a missing plotId finds nothing instead of the active plot view,
+ * !!! important - do not call from a reducer
+ * @param {string} plotId
+ * @return {{pv:PlotView, plot:WebPlot, plotId:String, active:boolean}}
+ */
+export const getP= (plotId) => plotId ? currentP(plotId) : {pv:undefined, plot:undefined, active:false, plotId:undefined};
+
+
+
+/**
  * return a object with PlotView, prime WebPlot for the PlotView, the plotId, and is active3
  * !!! important - do not call from a reducer
  * @param {String} [plotId] - if defined return the PlotView and prime WebPlot for that plotId, if undefined return the active.

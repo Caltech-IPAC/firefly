@@ -1,12 +1,11 @@
 import {isEmpty} from 'lodash';
 import {MetaConst} from '../data/MetaConst.js';
 import {getCellValue, getColumn} from '../tables/TableUtil.js';
+import {isNumeric} from '../util/WebUtil.js';
 import {getDataSourceColumn, getObsCoreCloudAccess} from '../voAnalyzer/TableAnalysis.js';
 import CoordinateSys from '../visualize/CoordSys.js';
 import {makeWorldPt, parseWorldPt} from '../visualize/Point.js';
-import RangeValues from '../visualize/RangeValues.js';
 import {TitleOptions, WebPlotRequest} from '../visualize/WebPlotRequest.js';
-import {ZoomType} from '../visualize/VisConst';
 
 const FILE = 'FILE';
 
@@ -33,13 +32,14 @@ export function makeRequestForUnknown(table, row, includeSingle, includeStandard
     if (!sAry) sAry = meta[MetaConst.CENTER_COLUMN] && meta[MetaConst.CENTER_COLUMN].split(';');
 
     if (!isEmpty(sAry)) {
-        const lon = Number(getCellValue(table, row, sAry[0]));
-        const lat = Number(getCellValue(table, row, sAry[1]));
-        const csys = CoordinateSys.parse(sAry[2]);
-        positionWP = makeWorldPt(lon, lat, csys);
+        const lon = getCellValue(table, row, sAry[0]);
+        const lat = getCellValue(table, row, sAry[1]);
+        // a row with blank position cells gets no overlay, rather than one at 0,0
+        if (isNumeric(lon) && isNumeric(lat)) positionWP = makeWorldPt(Number(lon), Number(lat), CoordinateSys.parse(sAry[2]));
     } else if (meta[MetaConst.POSITION_COORD]) {
         positionWP = parseWorldPt(meta[MetaConst.POSITION_COORD]);
     }
+
 
 
     const retval = {};
@@ -56,40 +56,52 @@ export function makeRequestForUnknown(table, row, includeSingle, includeStandard
 
 }
 
-export function makeRequestSimpleMoving(table, row, includeSingle, includeStandard) {
-
-    const {tableMeta: meta} = table;
-
-
-    const dataSource = findADataSourceColumn(table);
-
-    if (!dataSource) return {};
-
-
-    const sAry = meta[MetaConst.POSITION_COORD_COLS].split(';');
-    if (!sAry || sAry.length !== 3) return [];
-
-    let positionWP = null;
-    if (!isEmpty(sAry)) {
-        const lon = Number(getCellValue(table, row, sAry[0]));
-        const lat = Number(getCellValue(table, row, sAry[1]));
-        const csys = CoordinateSys.parse(sAry[2]);
-        positionWP = makeWorldPt(lon, lat, csys);
-    }
-
-    const retval = {};
-    if (includeSingle) {
-        retval.single = makeMovingRequest(table, row, dataSource.name, positionWP, 'simple-moving-single-' + (row % 24));
-    }
-
-    if (includeStandard) {
-        retval.standard = [makeMovingRequest(table, row, dataSource.name, positionWP, 'simple-moving-single')];
-        retval.highlightPlotId = retval.standard[0].getPlotId();
-    }
-
-    return retval;
-
-}
+// moving objects - never used - keep around for now 11-25-2026
+// export function makeRequestSimpleMoving(table, row, includeSingle, includeStandard) {
+//
+//     const {tableMeta: meta} = table;
+//
+//
+//     const dataSource = findADataSourceColumn(table);
+//
+//     if (!dataSource) return {};
+//
+//
+//     const sAry = meta[MetaConst.POSITION_COORD_COLS].split(';');
+//     if (!sAry || sAry.length !== 3) return [];
+//
+//     let positionWP = null;
+//     if (!isEmpty(sAry)) {
+//         const lon = Number(getCellValue(table, row, sAry[0]));
+//         const lat = Number(getCellValue(table, row, sAry[1]));
+//         const csys = CoordinateSys.parse(sAry[2]);
+//         positionWP = makeWorldPt(lon, lat, csys);
+//     }
+//
+//     const retval = {};
+//     if (includeSingle) {
+//         retval.single = makeMovingRequest(table, row, dataSource.name, positionWP, 'simple-moving-single-' + (row % 24));
+//     }
+//
+//     if (includeStandard) {
+//         retval.standard = [makeMovingRequest(table, row, dataSource.name, positionWP, 'simple-moving-single')];
+//         retval.highlightPlotId = retval.standard[0].getPlotId();
+//     }
+//
+//     return retval;
+//
+// }
+//
+// function makeMovingRequest(table, row, dataSource, positionWP, plotId) {
+//     const url = getCellValue(table, row, dataSource);
+//     const r = WebPlotRequest.makeURIPlotRequest(url, 'Fits Image');
+//     r.setTitleOptions(TitleOptions.FILE_NAME);
+//     r.setZoomType(ZoomType.TO_WIDTH_HEIGHT);
+//     r.setPlotId(plotId);
+//     r.setInitialRangeValues(RangeValues.make2To10SigmaLinear());
+//     r.setOverlayPosition(positionWP);
+//     return r;
+// }
 
 export const defDataSourceGuesses = ['FILE', 'FITS', 'DATA', 'SOURCE', 'URL', 'IMAGE_URL', 'ACCESS_URL'];
 
@@ -105,26 +117,6 @@ export function findADataSourceColumn(table) {
     return columns.find((c) => guesses.includes(c.name.toUpperCase()));
 }
 
-/**
- *
- * @param table
- * @param row
- * @param dataSource
- * @param positionWP
- * @param plotId
- * @return {*}
- */
-function makeMovingRequest(table, row, dataSource, positionWP, plotId) {
-    const url = getCellValue(table, row, dataSource);
-    const r = WebPlotRequest.makeURIPlotRequest(url, 'Fits Image');
-    r.setTitleOptions(TitleOptions.FILE_NAME);
-    r.setZoomType(ZoomType.TO_WIDTH_HEIGHT);
-    r.setPlotId(plotId);
-    r.setInitialRangeValues(RangeValues.make2To10SigmaLinear());
-    r.setOverlayPosition(positionWP);
-    return r;
-
-}
 
 /**
  *
@@ -141,7 +133,7 @@ function makeRequest(table, dataSource, positionWP, row, cloudAccess) {
     let r;
     const source = getCellValue(table, row, dataSource);
     if (dataSource.toLocaleUpperCase() === FILE) {
-        r = WebPlotRequest.makeFilePlotRequest(source, 'Data Product');
+        r = WebPlotRequest.makeFilePlotRequest(source);
     } else {
         const {region,bucket_name,key}= cloudAccess?.aws ?? {};
         r = WebPlotRequest.makeNetReferencePlotRequest(source, region, bucket_name, key, 'Data Product');

@@ -4,6 +4,7 @@
 import {get, intersection, isEmpty, isNaN, isString, isUndefined} from 'lodash';
 import {MetaConst} from '../data/MetaConst.js';
 import {defDataSourceGuesses} from '../metaConvert/DefaultConverter.js';
+import {COND_SEP, FILTER_SEP, parseInput} from '../tables/FilterInfo.js';
 import {getCornersColumns} from '../tables/TableInfoUtil.js';
 import {
     getBooleanMetaEntry, getCellValue, getColumn, getColumns, getMetaEntry, isTableUsingRadians
@@ -30,7 +31,7 @@ export function isOrbitalPathTable(tableOrId) {
 
 /**
  * find the center column base on the table model of catalog or image metadata
- * Investigate table meta data a return a CoordColsDescription for two columns that represent and object in the row
+ * Investigate table metadata a return a CoordColsDescription for two columns that represent and object in the row
  * @param {TableModel|String} tableOrId - a table model or a table id
  * @param {boolean} acceptArrayCol - if true then allow of a single column with an array entry for RA and Dec
  * @return {CoordColsDescription|null|undefined}
@@ -240,20 +241,18 @@ export function getDataSourceColumn(tableOrId) {
     if (dsCol.toLocaleLowerCase() === 'false') return false;
 
     if (dsCol.startsWith('[') && dsCol.endsWith(']')) {
-        return columnMatches(table, dsCol
-            .substring(1, dsCol.length - 1)
-            .split(',')
-            .find((s) => columnMatches(table, s.trim())));
+        const colNames= dsCol.substring(1, dsCol.length - 1).split(',').map((s) => s.trim());
+        return columnMatches(table, colNames.find((colName) => columnMatches(table, colName)));
     } else {
         return columnMatches(table, dsCol);
     }
 }
 
 /**
- * Guess if this table contains image meta data. It contains image meta data if IMAGE_SOURCE_ID is defined
+ * Guess if this table contains image metadata. It contains image metadata if IMAGE_SOURCE_ID is defined
  * or a DATA_SOURCE column name is defined, or it is an obscore table, or it has service descriptors
  * @param {TableModel|String} tableOrId - a table model or a table id
- * @return {boolean} true if there is image meta data
+ * @return {boolean} true if there is image metadata
  * @see MetaConst.DATA_SOURCE
  * @see MetaConst.IMAGE_SOURCE_ID
  */
@@ -264,14 +263,14 @@ export function isDataProductsTable(tableOrId) {
     if (!tableMeta || !totalRows) return false;
 
     const dataSourceColumn = getDataSourceColumn(table);
-    if (dataSourceColumn === false) return false;  // DataSource meta data may be specifically set to false, if so disable all metadata processing
+    if (dataSourceColumn === false) return false;  // DataSource metadata may be specifically set to false, if so disable all metadata processing
 
     const checkFalse = getMetaEntry(table, MetaConst.IMAGE_SOURCE_ID)?.toUpperCase();
     if (checkFalse === 'FALSE') return false;
 
     return Boolean(
-        tableMeta[MetaConst.IMAGE_SOURCE_ID] ||
-        tableMeta[MetaConst.DATASET_CONVERTER] ||
+        getMetaEntry(table, MetaConst.IMAGE_SOURCE_ID) ||
+        getMetaEntry(table, MetaConst.DATASET_CONVERTER) ||
         dataSourceColumn ||
         hasObsCoreLikeDataProducts(table) ||
         hasServiceDescriptors(table) ||
@@ -496,8 +495,12 @@ export function getSearchTarget(r, tableModel, searchTargetStr, overlayPositionS
 }
 
 function extractCircleFromUrl(url) {
-    const params = new URL(url)?.searchParams;
-    if (!params) return;
+    let params;
+    try {
+        params = new URL(url).searchParams;
+    } catch {
+        return; // not an absolute URL, e.g. a file path with circle in its name
+    }
     if (params.has('ADQL')) return extractWorldPtFromADQL(params.get('ADQL'));
     if (params.has('POS')) return extractCircleFromPOS(params.get('POS'));
     const pts = [...params.entries()]
@@ -519,8 +522,10 @@ function extractCircleFromPOS(circleStr) {
 }
 
 function extractWorldPtFromADQL(adql) {
+    // the coordinate system is matched up to its closing quote only: '.*?' could run on to a later quote, e.g. from
+    // POINT('GALACTIC', glon, glat) to CIRCLE('GALACTIC', 120.5, -30.25, 1)
     //for case-insensitive capturing of CIRCLE('<cStr>', <lonStr>, <latStr>, <radius>) or POINT('<cStr>', <lonStr>, <latStr>)
-    const regExp = /(CIRCLE|POINT)\(\s*'(.*?)'\s*,\s*([\d.-]+)\s*,\s*([\d.-]+).*?\)/i;
+    const regExp = /(CIRCLE|POINT)\(\s*'([^']*)'\s*,\s*([\d.-]+)\s*,\s*([\d.-]+).*?\)/i;
 
     const match = adql.match(regExp);
     if (!match) return;
@@ -546,20 +551,46 @@ export function obsCoreTableHasOnlyImages(table, dataLinkData=undefined) {
     }
 
     const propTypeCol = getObsCoreProdTypeCol(table);
-    if (propTypeCol?.enumVals) {
+    if (!propTypeCol) return false;
+    if (propTypeCol.enumVals) {
         const pTypes = propTypeCol.enumVals.split(',');
         if (pTypes.every((s) => s.toLowerCase() === 'image' || s.toLowerCase() === 'cube')) return true;
     }
 
-    if (table.request?.filters) {
-        const fList = table.request.filters.split(';');
-        const pTFilter = fList.find((f) => f.includes(propTypeCol.name) && f.includes('IN'));
-        if (pTFilter) {
-            const inList = pTFilter.substring(pTFilter.indexOf('(') + 1, pTFilter.indexOf(')')).split(',');
-            if (inList.every((s) => s.toLocaleLowerCase() === '\'image\'' || s.toLocaleLowerCase() === '\'cube\'')) {
-                return true;
-            }
-        }
-    }
-    return false;
+    return filtersAllowOnlyImages(table.request?.filters, propTypeCol.name);
+}
+
+const IMAGE_PROD_TYPES= ['image', 'cube'];
+
+/**
+ * Do the table filters only let image or cube rows through? The filter groups, separated by _AND_, are all applied,
+ * so one group that only allows images is enough. In a group, conditions joined only by 'and' need one that allows
+ * only images; when there is an 'or' every condition must allow only images.
+ * @param {String} filters - the table request filters
+ * @param {String} prodTypeColName - the dataproduct_type column name
+ * @return {boolean}
+ */
+function filtersAllowOnlyImages(filters, prodTypeColName) {
+    if (!filters) return false;
+    return filters.split(FILTER_SEP).some( (group) => {
+        const parts= group.split(COND_SEP); // conditions with the ' and ' or ' or ' between them
+        const conditions= parts.filter( (p,i) => i%2===0);
+        const hasOr= parts.some( (p,i) => i%2===1 && p.trim().toLowerCase()==='or');
+        const imageOnly= conditions.map( (c) => isImageOnlyCondition(c, prodTypeColName));
+        return hasOr ? imageOnly.every(Boolean) : imageOnly.some(Boolean);
+    });
+}
+
+/**
+ * @param {String} condition - one condition, e.g. "dataproduct_type" IN ('image','cube')
+ * @param {String} prodTypeColName
+ * @return {boolean} true if the condition only allows images or cubes
+ */
+function isImageOnlyCondition(condition, prodTypeColName) {
+    const [cname, op, val]= parseInput(condition, {removeQuotes:true});
+    if (cname.toLowerCase()!==prodTypeColName.toLowerCase()) return false;
+    const opL= op.toLowerCase();
+    const values= opL==='in' ? val.replace(/^\(|\)$/g, '').split(',') : opL==='=' ? [val] : []; // not NOT IN, LIKE...
+    return values.length>0 &&
+        values.every( (v) => IMAGE_PROD_TYPES.includes(v.trim().replace(/^'(.*)'$/, '$1').toLowerCase()));
 }
