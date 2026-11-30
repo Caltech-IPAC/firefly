@@ -20,6 +20,7 @@ import {
     createGridImagesActivate, createRelatedDataGridActivate, createSingleImageActivate, createSingleImageExtraction
 } from './ImageDataProductsUtil.js';
 import {makeAtlasPlotRequest} from './missions/AtlasRequestList.js';
+import {makeIbeGetCutoutCenter} from './missions/IbeCutoutCenter.js';
 import {makeShaPlotRequest, makeShaViewCreate} from './missions/ShaRequestList.js';
 import {make2MassPlotRequest} from './missions/TwoMassRequestList.js';
 import {makeWisePlotRequest, makeWiseViewCreate} from './missions/WiseRequestList.js';
@@ -153,6 +154,9 @@ function getRelatedDataProductWrapper(makeReq) {
 
  @prop {Function} describeThreeColor
  *
+ * @prop {function(table:TableModel,row:number):WorldPt|undefined} [getCutoutCenter] - optional, return the position the
+ * row's cutout is requested around, or undefined when the row is shown as a full image.
+ *
  */
 
 
@@ -167,6 +171,7 @@ function initConverterTemplates() {
         {
             converterId: 'wise',
             tableMatches: (table) => matchById(table, 'wise'),
+            getCutoutCenter: makeIbeGetCutoutCenter(makeWisePlotRequest),
             create: makeWiseViewCreate,
             describeThreeColor: undefined,
             getSingleDataProduct: getSingleDataProductWrapper(makeWisePlotRequest),
@@ -187,6 +192,7 @@ function initConverterTemplates() {
         {
             converterId: 'atlas',
             tableMatches: (table) => matchById(table, 'atlas'),
+            getCutoutCenter: makeIbeGetCutoutCenter(makeAtlasPlotRequest),
             create: simpleCreate,
             hasRelatedBands: true,
             canGrid: true,
@@ -199,6 +205,7 @@ function initConverterTemplates() {
         {
             converterId: 'twomass',
             tableMatches: (table) => matchById(table, 'twomass'),
+            getCutoutCenter: makeIbeGetCutoutCenter(make2MassPlotRequest),
             create: simpleCreate,
             threeColor: true,
             hasRelatedBands: true,
@@ -216,6 +223,7 @@ function initConverterTemplates() {
         {
             converterId: 'ztf',
             tableMatches: (table) => matchById(table, 'ztf'),
+            getCutoutCenter: makeIbeGetCutoutCenter(makeZtfPlotRequest),
             create: makeZtfViewCreate,
             getSingleDataProduct: getSingleDataProductWrapper(makeZtfPlotRequest),
             getGridDataProduct: getGridDataProductWrapper(makeZtfPlotRequest),
@@ -422,6 +430,16 @@ export function makeDataProductsConverter(table, factoryKey= undefined) {
     const retObj= t.create(table,pT, combinedOps);
     if (!retObj) return; // e.g. makeWiseViewCreate for a table it does not know
     return {options:combinedOps, ...retObj};
+}
+
+/**
+ * Return the position the highlighted row's cutout is requested around, when the table's converter reports one.
+ * @param {TableModel} table
+ * @return {WorldPt|undefined}
+ */
+export function getCutoutCenterFromConverter(table) {
+    if (!table?.totalRows) return undefined;
+    return makeDataProductsConverter(table)?.getCutoutCenter?.(table, table.highlightedRow);
 }
 
 const asBooleanOrUndefined= (v) => isUndefined(v) ? undefined : toBoolean(v);
