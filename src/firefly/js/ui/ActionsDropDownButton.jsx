@@ -3,7 +3,7 @@ import {isArray} from 'lodash';
 import React, {Fragment, useRef} from 'react';
 import {getTblById} from '../tables/TableUtil.js';
 import {SearchDetailButton} from '../visualize/ui/Buttons.jsx';
-import {getWorldPtFromTableRow} from '../voAnalyzer/TableAnalysis.js';
+import {getCutoutAwareWorldPtFromTableRow} from '../voAnalyzer/TableAnalysis.js';
 import {getDefMenuItemKeys} from '../visualize/MenuItemKeys.js';
 import {SingleColumnMenu} from './DropDownMenu.jsx';
 import {useStoreConnector} from './SimpleComponent.jsx';
@@ -21,7 +21,7 @@ export function ActionsDropDownButton({searchActions, pv, tbl_id, style, tip='Se
     const buttonRef = useRef();
     const spacial= Boolean(pv);
     const {cenWpt} = spacial ? getDetailsFromSelection(primePlot(pv)) :
-                                {cenWpt:getWorldPtFromTableRow(getTblById(tbl_id))};
+                                {cenWpt:getCutoutAwareWorldPtFromTableRow(getTblById(tbl_id))};
     if (!cenWpt || !mi?.clickToSearch) return <div/>;
     const dropDown = <SearchDropDown key='searchDropDown' {...{searchActions, buttonRef, spacial, tbl_id}}/>;
 
@@ -73,7 +73,7 @@ function SearchDropDown({searchActions, buttonRef, spacial, tbl_id}) {
     const plot= primePlot(pv);
     const table= tbl_id && getTblById(tbl_id);
     const {cenWpt, radius, corners, cone} = spacial ?
-        getDetailsFromSelection(plot) : {cenWpt:getWorldPtFromTableRow(table), cone:true};
+        getDetailsFromSelection(plot) : {cenWpt:getCutoutAwareWorldPtFromTableRow(table), cone:true};
 
     const cornerStr = isArray(corners) ? convertWpAryToStr(corners, primePlot(pv)) : undefined;
     const includeTypes= spacial ? spacialTypes : tableTypes;
@@ -204,6 +204,6 @@ export function isTableActionsDropVisible(searchActions, tbl_id) {
     const table= getTblById(tbl_id);
     if (!table) return false;
     if (!searchActions.some( ({searchType}) => tableTypes.includes(searchType))) return false;
-    const wp= getWorldPtFromTableRow(table);
+    const wp= getCutoutAwareWorldPtFromTableRow(table);
     return Boolean(wp);
 }
