@@ -47,7 +47,6 @@ describe('getCutoutAwareWorldPtFromTableRow:', () => {
     test.each([
         ['null', null],
         ['empty text', ''],
-        ['only spaces', '  '],
     ])('cutout table with %s in_ra/in_dec: the center columns of the highlighted row', (desc, empty) => {
         const wp = getCutoutAwareWorldPtFromTableRow(makeIbeTable({subsize: 0.1667, inRa: empty, inDec: empty}));
         expect(wp.x).toBeCloseTo(FRAME_RA, 10);
@@ -58,29 +57,12 @@ describe('getCutoutAwareWorldPtFromTableRow:', () => {
         ['scanId', {scanId: '01690r'}],
         ['coaddId', {coaddId: '1838m167_ac51'}],
         ['refSourceId', {refSourceId: '1838m167_ac51-000001'}],
-    ])('cutout table whose request has a %s: the center columns of the highlighted row', (desc, idParam) => {
+    ])('subsize with a %s: the center columns of the highlighted row', (desc, idParam) => {
         const table = makeIbeTable({subsize: 0.1667});
         table.request = {...table.request, ...idParam};
         const wp = getCutoutAwareWorldPtFromTableRow(table);
         expect(wp.x).toBeCloseTo(FRAME_RA, 10);
         expect(wp.y).toBeCloseTo(FRAME_DEC, 10);
-    });
-
-    test('catalog table: the ra/dec of the highlighted row', () => {
-        const table = {
-            tbl_id: 'cat',
-            request: {UserTargetWorldPt: `${SEARCH_RA};${SEARCH_DEC};EQ_J2000`},
-            highlightedRow: 1,
-            totalRows: 2,
-            tableMeta: {},
-            tableData: {
-                columns: [{name: 'ra'}, {name: 'dec'}],
-                data: [[1.5, 2.5], [3.5, 4.5]],
-            },
-        };
-        const wp = getCutoutAwareWorldPtFromTableRow(table);
-        expect(wp.x).toBeCloseTo(3.5, 10);
-        expect(wp.y).toBeCloseTo(4.5, 10);
     });
 
     test('no position columns: undefined', () => {

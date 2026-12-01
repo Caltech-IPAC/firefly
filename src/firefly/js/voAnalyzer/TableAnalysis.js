@@ -485,11 +485,6 @@ export function getSearchTargetFromTable(tableOrId) {
 
 /**
  * Return the highlighted row's position, or the center of the row's cutout when the table shows cutouts.
- * An IBE image search table has two positions per row: the image's reference position (the center columns) and
- * the search position that the IBE server echoes back in the in_ra and in_dec columns. When the request has a
- * subsize, the browser shows each row's image as a cutout around the search position, so that is the position
- * returned, unless the request also has a scan, coadd or reference source ID, in which case the browser centers
- * the cutout on the frame center instead. Any other table returns the position from its center columns.
  * @param {TableModel} table
  * @return {WorldPt|Point|undefined}
  */
