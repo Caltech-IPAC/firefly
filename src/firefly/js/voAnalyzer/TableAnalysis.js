@@ -8,7 +8,7 @@ import {getCornersColumns} from '../tables/TableInfoUtil.js';
 import {
     getBooleanMetaEntry, getCellValue, getColumn, getColumns, getMetaEntry, isTableUsingRadians
 } from '../tables/TableUtil.js';
-import {isDefined} from '../util/WebUtil.js';
+import {isDefined, isNumeric} from '../util/WebUtil.js';
 import CoordinateSys from '../visualize/CoordSys.js';
 import {makeAnyPt, makeWorldPt, parseWorldPt, toNum} from '../visualize/Point.js';
 import {isTableExclusiveToPlot} from '../visualize/saga/CatalogWatcher';
@@ -481,6 +481,22 @@ export function getSearchTargetFromTable(tableOrId) {
     const wpFromMeta= parseWorldPt(getMetaEntry(table, MetaConst.SEARCH_TARGET, undefined));
     if (wpFromMeta) return wpFromMeta;
     return getSearchTarget(table?.request, table);
+}
+
+/**
+ * Return the highlighted row's position, or the center of the row's cutout when the table shows cutouts.
+ * @param {TableModel} table
+ * @return {WorldPt|Point|undefined}
+ */
+export function getCutoutAwareWorldPtFromTableRow(table) {
+    const rowWp = getWorldPtFromTableRow(table);
+    const {subsize, scanId, coaddId, refSourceId} = table?.request ?? {};
+    // use the frame center (the row's position) if there's no cutout (subsize) or an ID is set (WiseRequestList.js:79)
+    if (!(Number(subsize) > 0) || scanId || coaddId || refSourceId) return rowWp;
+    const ra = getCellValue(table, table.highlightedRow, 'in_ra');
+    const dec = getCellValue(table, table.highlightedRow, 'in_dec');
+    if (!isNumeric(ra) || !isNumeric(dec)) return rowWp;
+    return makeWorldPt(Number(ra), Number(dec), CoordinateSys.EQ_J2000);
 }
 
 export function getSearchTarget(r, tableModel, searchTargetStr, overlayPositionStr) {
