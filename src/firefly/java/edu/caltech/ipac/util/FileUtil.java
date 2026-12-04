@@ -21,6 +21,7 @@ import java.nio.charset.CharsetDecoder;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.jar.Attributes;
 import java.util.jar.JarFile;
@@ -73,8 +74,6 @@ public class FileUtil
 
     public static final long MEG          = 1048576;
     public static final long GIG          = 1048576 * 1024;
-    public static final long MEG_TENTH    = MEG / 10;
-    public static final long GIG_HUNDREDTH= GIG / 100;
     public static final long K            = 1024;
 
     private static String[] CHARSETS_TO_BE_TESTED = {"ISO-8859-1","windows-1252", "windows-1253","UTF-8", "UTF-16",};
@@ -840,41 +839,30 @@ public class FileUtil
         return Long.parseLong(s);
     }
 
-    public static String getSizeAsString(long size) { return getSizeAsString(size,false, false); }
-    public static String getSizeAsString(long size,boolean truncate) { return getSizeAsString(size,truncate, false); }
+    public static String getKBSizeAsString(long size) { return getSizeAsString(size*K); }
+    public static String getSizeAsString(long size) { return getSizeAsString(size,false); }
+    public static String getSizeAsString(long size,boolean truncate) {
+        return getSizeAsString(size, truncate, "K", "M", "G");
+    }
 
-    public static String getSizeAsString(long size, boolean truncate, boolean verbose) {
-        String retval= "0";
-        String kStr= "K";
-        String mStr= "M";
-        String gStr= "G";
-        if (verbose) {
-            kStr= " K";
-            mStr= " Megs";
-            gStr= " Gigs";
+    /**
+     * Format a size in bytes: K under a meg, M to a tenth under 2 gigs, G to a hundredth above.
+     * Rounds the same way as getSizeAsString in WebUtil.js.
+     * @param size in bytes, 0 or less is "0"
+     * @param truncate whole megs only, rounded down
+     * @param kStr K label
+     * @param mStr M label
+     * @param gStr G label
+     * @return the formatted size
+     */
+    private static String getSizeAsString(long size, boolean truncate, String kStr, String mStr, String gStr) {
+        if (size<=0) return "0";
+        long kb= Math.round((double)size/K);
+        if (kb<1024) return Math.max(kb,1)+kStr;   // under 512 bytes is 1K; 1023.5K is 1.0M, not 1024K
+        if (size<2*GIG) {
+            return truncate ? Math.max(size/MEG,1)+mStr : String.format(Locale.US,"%.1f%s",(double)size/MEG,mStr);
         }
-
-        if (size > 0 && size < (1*MEG)) {
-            retval= ((size / K) + 1) + kStr;
-        }
-        else if (size >= (1*MEG) && size <  (2*GIG) ) {
-            long megs = size / MEG;
-            long remain= size % MEG;
-            if (truncate) {
-                retval= megs+ mStr;
-            }
-            else {
-                long decimal = remain / MEG_TENTH;
-                retval= megs +"."+ decimal + mStr;
-            }
-        }
-        else if (size >= (2*GIG) ) {
-            long gigs = size / GIG;
-            long remain= size % GIG;
-            long decimal = remain / GIG_HUNDREDTH;
-            retval= gigs +"."+ decimal + gStr;
-        }
-        return retval;
+        return String.format(Locale.US,"%.2f%s",(double)size/GIG,gStr);
     }
 
 
