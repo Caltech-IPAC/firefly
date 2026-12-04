@@ -10,13 +10,14 @@ import {
     makeFullyQualifiedColumn, ADQL_LINE_LENGTH, getTableNameAlias, makeUploadSchema, tapHelpId
 } from 'firefly/ui/tap/TapUtil';
 import {bool,string,object} from 'prop-types';
+import validator from 'validator';
 import {ColsShape, getColValidator} from 'firefly/charts/ui/ColumnOrExpression';
 import {CheckboxGroupInputField} from '../CheckboxGroupInputField.jsx';
 import {InputAreaFieldConnected} from '../InputAreaField.jsx';
 import {RadioGroupInputField} from '../RadioGroupInputField.jsx';
 import {SingleCol, UploadSingleColumn, UploadTableSelectorSingleCol} from 'firefly/ui/UploadTableSelector';
 import {makeFileRequest, MAX_ROW} from 'firefly/tables/TableRequestUtil';
-import {doFetchTable} from 'firefly/tables/TableUtil';
+import {COL_TYPE, doFetchTable, isOfType} from 'firefly/tables/TableUtil';
 
 const ObjectIDColumn = 'objectIDColumn';
 const tapPanelTitle = 'Object ID Search';
@@ -127,7 +128,7 @@ export function ObjectIDSearch({cols, capabilities, tableName, columnsModel, use
     }, [columnsModel]);
 
     useEffect(() => {
-        const constraints= makeObjectIDConstraints(makeFldObj(fldListAry), uploadInfo, tableName, canUpload,
+        const constraints= makeObjectIDConstraints(makeFldObj(fldListAry), uploadInfo, tableName, cols, canUpload,
             getSelectInObjList(), getUseSelectIn()==='use', anotherComponentUpload,useSIAv2);
         updatePanelStatus(constraints, constraintResult, setConstraintResult,useSIAv2);
     });
@@ -193,12 +194,36 @@ function getDefaultObjectIDval(cols) {
     return colWithMetaMain.length === 0 ? colsWithMetaID[0].name : colWithMetaMain[0].name;
 }
 
-export function makeColsLines(objAry) {
-    const colSingleLine= objAry.map( (id) => `'${id}'`).join(',') ?? '';
+/**
+ * IDs can be written unquoted in the ADQL only when the Object ID column is numeric and every ID is a number,
+ * otherwise, they stay as string literals in quotes
+ * @param {Array<{name:string, type:string}>} cols - columns of the selected TAP table
+ * @param {string} objectIDColName - name of the Object ID column
+ * @param {Array<string|number>} ids - the list of ID(s)
+ * @returns {boolean}
+ */
+export function canUnquoteIDs(cols, objectIDColName, ids) {
+    const datatype= cols?.find((col) => col.name===objectIDColName)?.type;
+    let isValidID;
+    if (isOfType(datatype, COL_TYPE.INT)) isValidID= validator.isInt;
+    else if (isOfType(datatype, COL_TYPE.FLOAT)) isValidID= validator.isFloat;
+    else return false;
+    return ids.every((id) => isValidID(String(id)));
+}
+
+/**
+ * Format the IDs as the comma-separated list inside an ADQL IN clause, wrapping onto new lines when long
+ * @param {Array<string|number>} objAry - the IDs
+ * @param {boolean} [quoteValues] - false for a numeric column, so IDs are written as number literals
+ * @returns {string}
+ */
+export function makeColsLines(objAry, quoteValues=true) {
+    const formatID= (id) => quoteValues ? `'${id}'` : `${id}`;
+    const colSingleLine= objAry.map(formatID).join(',') ?? '';
     if (colSingleLine.length < ADQL_LINE_LENGTH) return colSingleLine;
 
     let multiLineCols = '';
-    let line = `\n           '${objAry[0]}'`;
+    let line = `\n           ${formatID(objAry[0])}`;
     const objCopy = objAry.slice(1);
     objCopy.forEach((id) => {
         if (id) line+=',';
@@ -206,7 +231,7 @@ export function makeColsLines(objAry) {
             multiLineCols+= line + '\n';
             line = '           ';
         }
-        line += `'${id}'`;
+        line += formatID(id);
     });
     multiLineCols += line;
     return multiLineCols;
@@ -265,7 +290,7 @@ function loadTableColumn(singleCol,serverFile,setSelectInObjList,setWorking) {
 }
 
 
-function makeObjectIDConstraints(fldObj, uploadInfo, tableName, canUpload, selectInObjList,
+function makeObjectIDConstraints(fldObj, uploadInfo, tableName, cols, canUpload, selectInObjList,
                                  useSelectIn, anotherComponentUpload, useSIAv2) {
     const {fileName,serverFile, columns:uploadColumns, totalRows, fileSize}= uploadInfo ?? {};
     const { [UploadSingleColumn]:uploadObjectIDCol, [ObjectIDColumn]:objectIDCol, [ENTRY_TYPE]:entryType }= fldObj;
@@ -293,7 +318,7 @@ function makeObjectIDConstraints(fldObj, uploadInfo, tableName, canUpload, selec
         const preFix= anotherComponentUpload ? getTableNameAlias(tableName) : '';
         const objectIdCol= makeFullyQualifiedColumn(preFix,objectID);
         if (selectInObjList?.length) {
-            const str= makeColsLines(selectInObjList);
+            const str= makeColsLines(selectInObjList, !canUnquoteIDs(cols, objectID, selectInObjList));
             adqlConstraint = `${objectIdCol} IN (${str})`;
             siaConstraints= selectInObjList.map( (id) => `ID=${encodeURIComponent(id)}`);
         }

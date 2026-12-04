@@ -10,6 +10,7 @@ import {
 import {getTableNameAlias, makeFullyQualifiedColumn, tapHelpId} from 'firefly/ui/tap/TapUtil';
 import {ValidationField} from 'firefly/ui/ValidationField';
 import PropTypes, {bool, string, object, shape, arrayOf} from 'prop-types';
+import {isDefined} from '../../util/WebUtil';
 import {FieldGroupCtx, ForceFieldGroupValid} from '../FieldGroup.jsx';
 import {useFieldGroupRerender, useFieldGroupValue, useFieldGroupWatch} from '../SimpleComponent.jsx';
 import {ConstraintContext} from './Constraints.js';
@@ -139,9 +140,19 @@ const ObsCoreTypeOptions = new Enum({
 
 const getCalibrationOptions= (obsCoreCalibrationLevelOptions, obsCoreMetadataModel={}, useSIAv2) => {
     if (useSIAv2 && obsCoreMetadataModel.tableData?.data?.some((r) => r[0]==='calib')) {
-        return obsCoreMetadataModel.tableData.data
+        const result= obsCoreMetadataModel.tableData.data
             .filter( (r) => r[0]==='calib')
-            .map( (r) => ({value:r[1], label:`${r[2]||r[1]} (${r[1]})`, title:r[2]}) );
+            .map( (r) => ({value:r[1], label:`${r[3]||r[1]} (${r[1]})`, defVal:r[2], title:r[3], fallbackDefVal:r[4]}) );
+
+        const options= result.map( ({value,label,title}) => ({value,label,title}) );
+        let defVal;
+        if (result.every( (r) => isDefined(r.defVal))) {
+            defVal= result.map( ({defVal}) => defVal).join(',');
+        }
+        else if (isDefined(result[0].fallbackDefVal)) {
+            defVal= result[0].fallbackDefVal;
+        }
+        return {options,defVal};
     }
 
     const defCalLabels= [
@@ -151,11 +162,12 @@ const getCalibrationOptions= (obsCoreCalibrationLevelOptions, obsCoreMetadataMod
         'Enhanced data products',
         'Analysis data products',
     ];
-    return defCalLabels.map((dl,idx) => {
+    const options= defCalLabels.map((dl,idx) => {
         const label= obsCoreCalibrationLevelOptions.level?.[idx]?.title ?
             obsCoreCalibrationLevelOptions.level?.[idx]?.title + ` (${idx})` : idx+'';
         return ( {value: idx+'', label, title: obsCoreCalibrationLevelOptions.level?.[idx]?.title || dl});
     });
+    return {options, defVal:''};
 };
 
 
@@ -169,6 +181,7 @@ export function ObsCoreSearch({sx, cols, obsCoreMetadataModel, serviceId,
                                   useSubtype= true, tableName,
                                   useInstrumentName=true, useCollection=true,
                                   initArgs={}, useSIAv2, slotProps={}}) {
+    // obsCoreMetadataModel should be created before the first render. todo: look at DLuiServDescPanel.jsx and ServiceDescriptorPanel.jsx
     const {urlApi={}}= initArgs;
     const {setConstraintFragment, doingUpload=false}= useContext(ConstraintContext);
     const {makeFldObj}= useContext(FieldGroupCtx);
@@ -212,7 +225,7 @@ export function ObsCoreSearch({sx, cols, obsCoreMetadataModel, serviceId,
     }
 
 
-    useEffect(() => {
+    useEffect(() => { // eslint-disable-line react-hooks/exhaustive-deps
         updatePanelStatus(makeConstraints(hasSubType,makeFldObj(fldListAry), doingUpload, tableName), constraintResult, setConstraintResult,useSIAv2);
     });
 
@@ -240,11 +253,11 @@ export function ObsCoreSearch({sx, cols, obsCoreMetadataModel, serviceId,
                     <Stack {...{direction:'column', sx:{'& .ff-Input':{width: 300}}, spacing:1}}>
                         {useCalibrationLevel &&
                             <CheckboxGroupInputField fieldKey='obsCoreCalibrationLevel'
-                                                     options={calibrationOptions}
+                                                     options={calibrationOptions.options}
                                                      tooltip={obsCoreCalibrationLevelOptions.tooltip || 'Select ObsCore Calibration Level (calibration_level)'}
                                                      label='Calibration Level'
                                                      multiple={true}
-                                                     initialState={{value: urlApi.obsCoreCalibrationLevel || ''}}
+                                                     initialState={{value: urlApi.obsCoreCalibrationLevel || calibrationOptions.defVal || ''}}
                             />
                         }
                         {useCalibrationLevel && obsCoreCalibrationLevelOptions.helptext &&
@@ -361,6 +374,8 @@ ObsCoreSearch.propTypes = {
     useInstrumentName: bool,
     useCollection: bool,
     obsCoreMetadataModel: object,
+    useSubtype: bool,
+    tableName: string,
     serviceId: string,
     slotProps: shape({
         innerStack: shape({

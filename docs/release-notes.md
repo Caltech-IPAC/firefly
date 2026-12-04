@@ -9,7 +9,8 @@
 ---
 
 ## Version 2026.4
-- 2026.4.1 — (Nov 19, 2026), _Docker tag_: `2026.4.1`, `2026.4`, `latest`
+- 2026.4.2 — (Dec 4, 2026), _Docker tag_: `2026.4.2`, `2026.4`, `latest`
+- 2026.4.1 — (Nov 19, 2026), _Docker tag_: `2026.4.1`
 - 2026.4.0 — (Nov 4, 2026), _Docker tag_: `2026.4.0`
 
 This release adds HiPS data extraction, direct download of job results from the Job Monitor, more accurate HiPS rendering near the poles,
@@ -44,6 +45,15 @@ redesigned table tooltips, and many bug fixes.
 - Fixed: grammar and spelling errors in messages — Firefly-2095 ([PR](https://github.com/Caltech-IPAC/firefly/pull/2035))
 
 ### _Patches 2026.4_
+
+#### 2026.4.2
+- Downloads: new `downloadFileNameTemplate` option can name downloaded files without changing product titles — Firefly-2132 ([PR](https://github.com/Caltech-IPAC/firefly/pull/2071))
+- SIAv2: calibration level be set from default values supplied by the service — Firefly-2197 ([PR](https://github.com/Caltech-IPAC/firefly/pull/2076))
+- Fixed: download file names wrong when a template column is non-string (e.g. `ra`) or a cell is blank — Firefly-2132 ([PR](https://github.com/Caltech-IPAC/firefly/pull/2071))
+- Fixed: IPAC tables: columns with no declared type are now typed from the first data row — Firefly-2182 ([PR](https://github.com/Caltech-IPAC/firefly/pull/2070))
+- Fixed: FITS tables: reader not recognizing "byte" type — ([PR](https://github.com/Caltech-IPAC/firefly/pull/2069))
+- Fixed: TAP Object ID Search put quotes around numeric IDs for numeric ID columns — Firefly-2187 ([PR](https://github.com/Caltech-IPAC/firefly/pull/2075))
+- Fixed: DataLink: a DL single row whose data downloaded showed "No data available" instead of the download options — Firefly-2197 ([PR](https://github.com/Caltech-IPAC/firefly/pull/2076))
 
 #### 2026.4.1
 - HiPS: HiPS grid can now be turned on and off from a drop-down, like the coordinate grid — Firefly-2175 ([PR](https://github.com/Caltech-IPAC/firefly/pull/2065))
