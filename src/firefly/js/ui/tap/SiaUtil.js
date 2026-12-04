@@ -3,6 +3,7 @@ import {dispatchAddPreference, getAppOptions, getPreference} from '../../core/Ap
 import {makeFileRequest, setNoCache} from '../../tables/TableRequestUtil';
 import {doFetchTable} from '../../tables/TableUtil';
 import {Logger, logger} from '../../util/Logger';
+import {isDefined} from '../../util/WebUtil';
 import {getServiceSelfDescription} from '../../voAnalyzer/VoCoreUtils';
 import {mergeServices} from './TapUtil';
 
@@ -230,9 +231,12 @@ const toColName = (name) => metaNameMap[name] ?? name;
 export function makeObsCoreMetadataModel(siaMeta, fallbackMetaOptions = []) {
 
     const rows = siaMeta?.params
-        ?.map(({name, options}) => {
+        ?.map(({name, options, value:fallbacks, type=''}) => {
             if (!options) return [];
-            return options.split(',').filter(Boolean).map((v) => [toColName(name), v]);
+            const ops= options.split(',').filter(Boolean);
+            const defaults= fallbacks?.split(',').map((s) => s.trim());
+            const useDefaults= defaults?.length===ops.length;
+            return ops.map((v,idx) => [toColName(name), v, useDefaults?defaults[idx]:undefined, undefined]);
         })
         .flat() ?? [];
 
@@ -240,14 +244,24 @@ export function makeObsCoreMetadataModel(siaMeta, fallbackMetaOptions = []) {
         const name = toColName(entry.name);
         if (rows.some((row) => row[0] === name)) return;
         const values = entry.options.split(',').map((s) => s.trim());
-        values.forEach((v) => rows.push([name, v]));
+        values.forEach((v) => rows.push([name, v, undefined, undefined, undefined]) );
     });
+
+
+    fallbackMetaOptions.forEach((entry) => {
+        const name = toColName(entry.name);
+        const rowF= rows.filter( (r) => r[0]===name);
+        if (rowF.length && isDefined(entry.fallbackDefaultValue)) {
+            rowF.forEach( (r) => r[4]=entry.fallbackDefaultValue);
+        }
+    });
+
 
     ALL_FALLBACK_META_OPTIONS.forEach((entry) => {
         const name = toColName(entry.name);
         if (rows.some((row) => row[0] === name)) return;
         const values = entry.options.split(',').map((s) => s.trim());
-        values.forEach((v) => rows.push([name, v]));
+        values.forEach((v,idx) => rows.push([name, v, undefined, undefined, undefined]));
     });
 
     ALL_FALLBACK_META_OPTIONS.forEach((entry) => {
@@ -257,12 +271,12 @@ export function makeObsCoreMetadataModel(siaMeta, fallbackMetaOptions = []) {
         const optionNameAry = entry.optionNames.split(',').map((s) => s.trim());
         if (optionNameAry.length !== optionValueAry.length) return;
 
-        const optionRowsWithoutNames = rows.filter((r) => r[0] === name && r[1] && !r[2]);
+        const optionRowsWithoutNames = rows.filter((r) => r[0] === name && r[1] && !r[3]);
 
         optionRowsWithoutNames.forEach((r) => {
             const idx = optionValueAry.findIndex((v) => v === r[1]);
             if (idx === -1) return;
-            r[2] = optionNameAry[idx];
+            r[3] = optionNameAry[idx];
         });
     });
 
@@ -272,7 +286,9 @@ export function makeObsCoreMetadataModel(siaMeta, fallbackMetaOptions = []) {
             columns: [
                 {name: 'column_name', type: 'char'},
                 {name: 'column_options', type: 'char'},
-                {name: 'column_labels', type: 'char'}
+                {name: 'default', type: 'char'},
+                {name: 'column_labels', type: 'char'},
+                {name: 'fallbackDefaultValue', type: 'char'},
             ],
             data: rows,
         },

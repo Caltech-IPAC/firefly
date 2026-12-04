@@ -96,7 +96,9 @@ export function processDatalinkTable({sourceTable, row, datalinkTable, activateP
         return dpdtFromMenu(menu,index<0?0:index,dlTableUrl);
     }
 
-    return dpdtMessage('No data available for this row',undefined,{activeMenuLookupKey});
+    return  menu?.length
+        ? dpdtMessage('No data to display: the data can only be downloaded',menu,{activeMenuLookupKey})
+        : dpdtMessage('No data available for this row',undefined,{activeMenuLookupKey});
 }
 
 function getDLMenuEntryData({dlTableUrl, dlData={}, idx, sourceTable}) {
@@ -435,7 +437,7 @@ export function createDataLinkSingleRowItem({dlData, activateParams, options}) {
 }
 
 export function getCutoutTotalWarning(dlDataAry, length) {
-    const allSize= dlDataAry.map ( (d) => d.size).reduce((tot,v) => tot+v,0) ;
+    const allSize= dlDataAry.map ( (d) => Number(d.size) || 0).reduce((tot,v) => tot+v,0) ; // an empty size is ''
     if (isWarnSize(allSize)) {
         return `Warning: Loading ${length} images with a total size of ${getSizeAsString(allSize)}, it might take a while to load`;
     }
