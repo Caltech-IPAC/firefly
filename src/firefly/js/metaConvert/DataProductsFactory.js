@@ -301,6 +301,8 @@ function initConverterTemplates() {
  */
 
 /**
+ * The options a factory starts with: setFactoryTemplateOptions() adds its options over these. It is made once and the
+ * same object is returned every call, so do not change it; copy it first.
  * @return {DataProductsFactoryOptions}
  */
 export const getDefaultFactoryOptions= once(() => ({
@@ -338,35 +340,62 @@ function getConverterTemplates(factoryKey='DEFAULT_FACTORY')  {
 }
 
 /**
- * Each list of factory templates can have a unique set of options. This options will come from a MultiProductViewer when
- * it starts the DataProductsWatcher.
- * @param factoryKey
- * @param options
+ * Set the options of a factory. Each factory, a list of converter templates, can have its own options. The
+ * MetaDataMultiProductViewer sets them, with its dpId as the factory key, when it starts its DataProductsWatcher.
+ * The options are added over the defaults (getDefaultFactoryOptions) and replace any options set before for this
+ * factory key.
+ * @param {string} [factoryKey] - the factory key, defaults to 'DEFAULT_FACTORY'
+ * @param {DataProductsFactoryOptions} options
  */
 export function setFactoryTemplateOptions(factoryKey='DEFAULT_FACTORY', options)  {
     FACTORY_OPTIONS[factoryKey]= {...getDefaultFactoryOptions(), ...options};
 }
 
+/**
+ * Get the options of a factory: the ones set with setFactoryTemplateOptions(), or the defaults if none were set.
+ * When a factory key is passed and the options still have the default dataProductsComponentKey, the factory key
+ * becomes the dataProductsComponentKey, so each viewer keeps its data products UI state under its own key.
+ * @param {string} [factoryKey] - the factory key, defaults to 'DEFAULT_FACTORY'
+ * @return {DataProductsFactoryOptions}
+ */
 export function getFactoryTemplateOptions(factoryKey) {
     const options=  FACTORY_OPTIONS[factoryKey??'DEFAULT_FACTORY'] ?? getDefaultFactoryOptions();
     if (factoryKey && options.dataProductsComponentKey===DEFAULT_DATA_PRODUCTS_COMPONENT_KEY) {
-        options.dataProductsComponentKey= factoryKey;
+        return {...options, dataProductsComponentKey: factoryKey}; // a copy: the options may be the shared defaults
     }
     return options;
 }
 
+/**
+ * Limit a factory to one converter: every converter template with another converterId is removed from this
+ * factory's list, so makeDataProductsConverter() will only use the one kept, for every table, from now on.
+ * Not used in firefly itself; for applications that want only one kind of data products.
+ * @param {string} keepId - the converterId of the template to keep, e.g. 'ObsCore'
+ * @param {string} factoryKey - the factory key; with none, nothing is changed
+ */
 export function removeAllButSingleConverter(keepId,factoryKey)  {
+    if (!factoryKey) return;
     const originTemp= getConverterTemplates(factoryKey);
     ALL_TEMPLATES[factoryKey]= originTemp.filter( ({converterId}) => converterId===keepId);
 }
 
 /**
- * get a DataProductsConvertType for a table. The converter is determined by the type of table. Each converter has
- * a table matches funtion. If a match occurs then the create function is called with that table and the results
- * are returned.
+ * Get a DataProductsConvertType for a table. The converter is determined by the type of table: each converter
+ * template has a tableMatches function, and the first template in the factory's list that matches is used, so the
+ * order of the list matters; the default converter is last. The template's create function is called with the
+ * table and the template with the options applied, and the result is returned with the options.
+ *
+ * The options are combined in this order, each one overriding the one before:
+ * <ul>
+ * <li>the factory options (getFactoryTemplateOptions)</li>
+ * <li>the DataProductFactoryOptions of the table's data service (getDataServiceOptionByTable)</li>
+ * <li>the DataProductFactoryOptions table meta entry</li>
+ * </ul>
+ * canGrid, maxPlots, initialLayout, threeColor and hasRelatedBands from the options override the template values.
  * @param {TableModel} table
- * @param {string} factoryKey - which factory to use
- * @return {DataProductsConvertType}
+ * @param {string} [factoryKey] - which factory to use, defaults to 'DEFAULT_FACTORY'
+ * @return {DataProductsConvertType|undefined} the converter with an options property, or undefined if no
+ *                                             template matches the table or the template's create returns nothing
  */
 export function makeDataProductsConverter(table, factoryKey= undefined) {
     const inTemplate= getConverterTemplates(factoryKey).find( (template) => template.tableMatches(table) );
@@ -391,6 +420,7 @@ export function makeDataProductsConverter(table, factoryKey= undefined) {
         relatedGridImageOrder: combinedOps.relatedGridImageOrder,
     };
     const retObj= t.create(table,pT, combinedOps);
+    if (!retObj) return; // e.g. makeWiseViewCreate for a table it does not know
     return {options:combinedOps, ...retObj};
 }
 

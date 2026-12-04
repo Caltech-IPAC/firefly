@@ -1476,12 +1476,23 @@ export function getBooleanMetaEntry(tableOrId,metaKey,defVal= false) {
 }
 
 /**
- * Case-insensitive search of metadata for an object entry, if not found return the defVal.
- * Metadata of the form metaKey_??? is also supported and will be combined into the object
- * @param {TableModel|String} tableOrId - parameters accepts the table model or tha table id
+ * Get an object from the table metadata. The object can be given two ways, and both can be used together:
+ * <ul>
+ * <li>a JSON string in the entry metaKey, e.g. <code>DataProductFactoryOptions= {"maxPlots":9,"canGrid":true}</code></li>
+ * <li>one entry per property, named metaKey_property, e.g. <code>DataProductFactoryOptions_maxPlots= 3</code>.
+ *     More underscores make nested objects: <code>DataProductFactoryOptions_datalinkTblRequestOptions_pageSize= 50</code>
+ *     becomes <code>{datalinkTblRequestOptions: {pageSize: '50'}}</code></li>
+ * </ul>
+ * The properties of the metaKey_property entries override the same properties in the JSON. Their values are
+ * strings, as they are in the metadata; values in the JSON keep their JSON type. The metaKey is matched in any
+ * case, but the property names keep the case they have in the metadata. If the JSON is not valid, only the
+ * metaKey_property entries are used.
+ *
+ * @param {TableModel|String} tableOrId - the table model or the table id
  * @param {String} metaKey - the metadata key
- * @param {Object} [defVal= undefined] - the defVal to return if not found, defaults to undefined
- * @return {Object} value of the metadata or the defVal
+ * @param {Object} [defVal= undefined] - returned when there is no table metadata, no metaKey, or no entry for
+ *                 the metaKey (neither a valid JSON entry nor a metaKey_property entry)
+ * @return {Object} the object, or defVal
  */
 export function getObjectMetaEntry(tableOrId,metaKey,defVal= undefined) {
     const tableMeta= getTM(tableOrId)?.tableMeta;
@@ -1493,14 +1504,15 @@ export function getObjectMetaEntry(tableOrId,metaKey,defVal= undefined) {
         set(obj,newKey.split('_'),v);
         return obj;
     }, {});
+    const matchObjOrDef= isEmpty(matchObj) ? defVal : matchObj;
+    const obj= getMetaEntry(tableOrId,metaKey);
+    if (isUndefined(obj)) return matchObjOrDef; // the metaKey_??? entries can be used without the metaKey entry
     try {
-        const obj= getMetaEntry(tableOrId,metaKey);
-        if (isUndefined(obj)) return defVal;
         const retVal= JSON.parse(obj);
         return {...retVal, ...matchObj};
     }
     catch {
-        return isEmpty(matchObj) ? defVal : matchObj;
+        return matchObjOrDef;
     }
 }
 
