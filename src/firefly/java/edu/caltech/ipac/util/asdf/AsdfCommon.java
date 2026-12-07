@@ -132,8 +132,8 @@ public class AsdfCommon {
         list.add(new AsdfHeaderEntry("cdelt", String.format("[%f,%f]", cdeltAry.get(0), cdeltAry.get(1))));
         var crValAry = fitsWcs.getCrval().asDoubleNdArray();
         list.add(new AsdfHeaderEntry("crVal", String.format("[%f,%f]", crValAry.get(0), crValAry.get(1))));
-        var crPixAry = fitsWcs.getCrpix().asDoubleNdArray();
-        list.add(new AsdfHeaderEntry("crPix", String.format("[%f,%f]", crPixAry.get(0), crPixAry.get(1))));
+        var crPixAry = fitsWcs.getCrpix().asDoubleNdArray(); // as stored in the ASDF file: 0-based, unlike FITS CRPIX
+        list.add(new AsdfHeaderEntry("crPix (0-based)", String.format("[%f,%f]", crPixAry.get(0), crPixAry.get(1))));
         int pc1Max = fitsWcs.getPc().getShape().get(0);
         int pc2Max = fitsWcs.getPc().getShape().get(0);
         list.add(new AsdfHeaderEntry("pc", String.format("%dx%d array", pc1Max, pc2Max)));
@@ -171,8 +171,10 @@ public class AsdfCommon {
             list.add(new AsdfAsFitsHeaderEntry("CDELT2", fitsWcs.getCdelt().asDoubleNdArray().get(1) + "", ""));
             list.add(new AsdfAsFitsHeaderEntry("CRVAL1", fitsWcs.getCrval().asDoubleNdArray().get(0) + "", ""));
             list.add(new AsdfAsFitsHeaderEntry("CRVAL2", fitsWcs.getCrval().asDoubleNdArray().get(1) + "", ""));
-            list.add(new AsdfAsFitsHeaderEntry("CRPIX1", fitsWcs.getCrpix().asDoubleNdArray().get(0) + "", ""));
-            list.add(new AsdfAsFitsHeaderEntry("CRPIX2", fitsWcs.getCrpix().asDoubleNdArray().get(1) + "", ""));
+            // gwcs crpix is 0-based (gwcs maps pixel crpix exactly to crval); FITS CRPIX is 1-based
+            var crpixAry = fitsWcs.getCrpix().asDoubleNdArray();
+            list.add(new AsdfAsFitsHeaderEntry("CRPIX1", (crpixAry.get(0) + 1) + "", ""));
+            list.add(new AsdfAsFitsHeaderEntry("CRPIX2", (crpixAry.get(1) + 1) + "", ""));
             int pc1Max = fitsWcs.getPc().getShape().get(0);
             int pc2Max = fitsWcs.getPc().getShape().get(0);
             for (int i = 1; (i <= pc1Max); i++) {
