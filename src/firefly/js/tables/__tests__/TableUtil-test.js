@@ -524,3 +524,36 @@ describe('TableUtil: client_table', () => {
     });
 });
 
+describe('TableUtil: getObjectMetaEntry', () => {
+    const KEY = 'DataProductFactoryOptions';
+    const withMeta = (tableMeta) => ({tbl_id: 'meta-tbl', tableMeta});
+
+    test('a JSON entry', () =>
+        expect(TblUtil.getObjectMetaEntry(withMeta({[KEY]: '{"maxPlots":9,"canGrid":true}'}), KEY))
+            .toEqual({maxPlots: 9, canGrid: true}));
+    test('the key is not case sensitive', () =>
+        expect(TblUtil.getObjectMetaEntry(withMeta({dataproductfactoryoptions: '{"maxPlots":9}'}), KEY))
+            .toEqual({maxPlots: 9}));
+    test('entries of the form key_name are added to the JSON entry, and override it', () =>
+        expect(TblUtil.getObjectMetaEntry(withMeta({[KEY]: '{"maxPlots":9,"canGrid":true}', [`${KEY}_maxPlots`]: '3'}),
+            KEY)).toEqual({maxPlots: '3', canGrid: true}));
+    test('entries of the form key_name are used without a JSON entry', () =>
+        expect(TblUtil.getObjectMetaEntry(withMeta({[`${KEY}_maxPlots`]: '3', [`${KEY}_initialLayout`]: 'single'}), KEY))
+            .toEqual({maxPlots: '3', initialLayout: 'single'}));
+    test('more underscores make nested objects', () =>
+        expect(TblUtil.getObjectMetaEntry(withMeta({[`${KEY}_datalinkTblRequestOptions_pageSize`]: '50'}), KEY))
+            .toEqual({datalinkTblRequestOptions: {pageSize: '50'}}));
+    test('entries of the form key_name are used when the JSON entry is not valid', () =>
+        expect(TblUtil.getObjectMetaEntry(withMeta({[KEY]: 'not json', [`${KEY}_maxPlots`]: '3'}), KEY))
+            .toEqual({maxPlots: '3'}));
+    test('the default when there is no entry', () => {
+        expect(TblUtil.getObjectMetaEntry(withMeta({other: 'x'}), KEY, {})).toEqual({});
+        expect(TblUtil.getObjectMetaEntry(withMeta({other: 'x'}), KEY)).toBeUndefined();
+    });
+    test('the default when the JSON entry is not valid', () =>
+        expect(TblUtil.getObjectMetaEntry(withMeta({[KEY]: 'not json'}), KEY, {a: 1})).toEqual({a: 1}));
+    test('the default with no table meta or no key', () => {
+        expect(TblUtil.getObjectMetaEntry({tbl_id: 'meta-tbl'}, KEY, {a: 1})).toEqual({a: 1});
+        expect(TblUtil.getObjectMetaEntry(withMeta({[KEY]: '{}'}), undefined, {a: 1})).toEqual({a: 1});
+    });
+});

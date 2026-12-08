@@ -15,7 +15,6 @@ import edu.caltech.ipac.firefly.server.visualize.VisContext;
 import edu.caltech.ipac.util.AppProperties;
 import edu.caltech.ipac.util.ComparisonUtil;
 import edu.caltech.ipac.util.FileUtil;
-import edu.caltech.ipac.util.StringUtils;
 import edu.caltech.ipac.util.UTCTimeUtil;
 
 import java.util.ArrayList;
@@ -185,7 +184,7 @@ public class Counters {
                     switch (kp.getUnit()) {
                         case CNT -> addToList(retList, kp.getKey(), cntMap.get(mapKey).get());
                         case KB -> {
-                            String sizeStr = StringUtils.getKBSizeAsString(cntMap.get(mapKey).get());
+                            String sizeStr = FileUtil.getKBSizeAsString(cntMap.get(mapKey).get());
                             addToList(retList, kp.getKey(), sizeStr);
                         }
                         default -> { }// do nothing

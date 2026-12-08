@@ -17,7 +17,7 @@ import {
     isImageExpanded, isMultiHDUFits, isMultiImageFits, isMultiImageFitsWithSameArea, isPlotIdInPvNewPlotInfoAry,
     isPlotViewArysEqual, isPlotViewsEqual, isRotationMatching, isThreeColor, makeUniquePlotIdFromBase,
     matchPlotViewByPositionGroup, operateOnOthersInOverlayColorGroup, operateOnOthersInPositionGroup,
-    plotInActiveGroup, primePlotType, pvEqualExScroll, refreshP, wavelengthInfoParsedSuccessfully
+    getP, plotInActiveGroup, primePlotType, pvEqualExScroll, refreshP, wavelengthInfoParsedSuccessfully
 } from '../PlotViewUtil';
 import CoordinateSys from '../CoordSys.js';
 import CysConverter from '../CsysConverter.js';
@@ -1455,7 +1455,7 @@ describe('Test PlotViewUtil.canConvertBetweenHipsAndFits()', () => {
 //---------- Store lookup functions
 //=============================================================
 
-describe('Test PlotViewUtil.refreshP() and currentP()', () => {
+describe('Test PlotViewUtil.refreshP(), currentP() and getP()', () => {
     // the store holds the visRoot defined at the top of this file: testId1 has 3 plots with primeIdx 1
     beforeEach(() => jest.spyOn(VisStoreRoots, 'visRoot').mockReturnValue(visRoot));
     afterEach(() => jest.restoreAllMocks());
@@ -1498,5 +1498,30 @@ describe('Test PlotViewUtil.refreshP() and currentP()', () => {
             expect(plotId).toBeUndefined();
             expect(active).toBe(false);
         });
+    });
+
+    describe('getP()', () => {
+        // unlike currentP(), no plotId must not find the active PlotView
+        test.each([undefined, null, ''])('plotId %p finds nothing, even with an active PlotView', (noPlotId) => {
+            expect(getP(noPlotId)).toEqual({pv:undefined, plot:undefined, plotId:undefined, active:false});
+        });
+        test('no plotId does not read the store', () => {
+            VisStoreRoots.visRoot.mockClear();
+            getP();
+            expect(VisStoreRoots.visRoot).not.toHaveBeenCalled();
+        });
+        test('plotId of a PlotView that is not active is the same as currentP()', () => {
+            const {pv, plot, plotId, active}= getP('testId1');
+            expect(pv).toBe(pvAry[0]);
+            expect(plot).toBe(pvAry[0].plots[1]);
+            expect(plotId).toBe('testId1');
+            expect(active).toBe(false);
+        });
+        test('plotId of the active PlotView', () => {
+            const {pv, active}= getP(ACTIVE_ID);
+            expect(pv).toBe(pvAry[1]);
+            expect(active).toBe(true);
+        });
+        test('plotId that does not exist', () => expect(getP('noId')).toEqual(currentP('noId')));
     });
 });
