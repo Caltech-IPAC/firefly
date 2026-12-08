@@ -181,7 +181,7 @@ function doErrorChecks(table, row, prodType, dataSource) {
 async function getObsCoreSingleDataProduct({table, row, activateParams, serviceDescMenuList, dlDescriptors,
                                                doFileAnalysis= true, options, useForTableGrid=false}) {
 
-    const {size,dataSource,prodType,isDataLinkRow,cloudAccess,isPng}= getObsCoreRowMetaInfo(table,row);
+    const {size,dataSource,prodType,isDataLinkRow,isPng}= getObsCoreRowMetaInfo(table,row);
     const errMsg= doErrorChecks(table,row,prodType,dataSource);
     if (errMsg) return errMsg;
 
@@ -194,31 +194,40 @@ async function getObsCoreSingleDataProduct({table, row, activateParams, serviceD
     }
     else if (size>GIG) {
         const {message,titleStr}=  makeDataTooLargeDLMessage(table,row);
-        return dpdtMessageWithDownload(message, titleStr, dataSource);
+        const loadAnyway= () => processSingleRowDataProduct({table, row, activateParams, serviceDescMenuList,
+            dlDescriptors, doFileAnalysis, options});
+        return dpdtMessageWithDownload(message, titleStr, dataSource, undefined, loadAnyway);
     }
     else { // this row has a data product, may have service descriptors, and may have a datalink service descriptor
-        if (dlDescriptors?.length) { // get the DL rows and add them to the menu
-            const dlTableUrl= makeDlUrl(dlDescriptors[0],table, row); // only support one DL service descriptor for now
-            const dlProd= await getDatalinkSingleDataProduct({
-                dlTableUrl, options, sourceTable:table, row,
-                activateParams,doFileAnalysis});
-            // with no other service descriptors, the DataLink entries need a menu lookup key of their own
-            const activeMenuLookupKey= serviceDescMenuList?.[0]?.activeMenuLookupKey ??
-                `${dlDescriptors[0].accessURL}--${table.tbl_id}--${row}`;
-            const dlProdMenu= getDlMenuEntries(dlProd).map( (p) =>  ({...p,menuKey:'extraDl-'+p.menuKey, activeMenuLookupKey}));
-            if (dlProdMenu.length) serviceDescMenuList= [...(serviceDescMenuList??[]),...dlProdMenu];
-        }
-
-
-        const positionWP= getSearchTarget(table.request,table) ?? makeWorldPtUsingCenterColumns(table,row);
-        const request= makeObsCoreRequest({url:dataSource, cloudAccess, positionWP, table,row, expectStaticFile:true});
-        const primDPType= doFileAnalysis ?
-            await uploadAndAnalyze({request,table,row,activateParams,serviceDescMenuList,originalTitle:request.getTitle()}) :
-            createGuessDataType({url:dataSource,cloudAccess, ct:prodType,activateParams, positionWP,table,row,size});
-        return makeSingleDataProductWithMenu(activateParams.dpId, primDPType,size, serviceDescMenuList);
+        return processSingleRowDataProduct({table, row, activateParams, serviceDescMenuList, dlDescriptors, doFileAnalysis, options});
     }
 }
 
+
+async function processSingleRowDataProduct({table, row, activateParams, serviceDescMenuList, dlDescriptors,
+                                               doFileAnalysis= true, options}) {
+    const {size,dataSource,prodType,cloudAccess}= getObsCoreRowMetaInfo(table,row);
+    if (dlDescriptors?.length) { // get the DL rows and add them to the menu
+        const dlTableUrl= makeDlUrl(dlDescriptors[0],table, row); // only support one DL service descriptor for now
+        const dlProd= await getDatalinkSingleDataProduct({
+            dlTableUrl, options, sourceTable:table, row,
+            activateParams,doFileAnalysis});
+        // with no other service descriptors, the DataLink entries need a menu lookup key of their own
+        const activeMenuLookupKey= serviceDescMenuList?.[0]?.activeMenuLookupKey ??
+            `${dlDescriptors[0].accessURL}--${table.tbl_id}--${row}`;
+        const dlProdMenu= getDlMenuEntries(dlProd).map( (p) =>  ({...p,menuKey:'extraDl-'+p.menuKey, activeMenuLookupKey}));
+        if (dlProdMenu.length) serviceDescMenuList= [...(serviceDescMenuList??[]),...dlProdMenu];
+    }
+
+
+    const positionWP= getSearchTarget(table.request,table) ?? makeWorldPtUsingCenterColumns(table,row);
+    const request= makeObsCoreRequest({url:dataSource, cloudAccess, positionWP, table,row, expectStaticFile:true});
+    const primDPType= doFileAnalysis ?
+        await uploadAndAnalyze({request,table,row,activateParams,serviceDescMenuList,originalTitle:request.getTitle()}) :
+        createGuessDataType({url:dataSource,cloudAccess, ct:prodType,activateParams, positionWP,table,row,size});
+    return makeSingleDataProductWithMenu(activateParams.dpId, primDPType,size, serviceDescMenuList);
+
+}
 
 
 

@@ -165,7 +165,7 @@ function ViewerRender({dpId, dataProductsState, noProductMessage, metaDataTableI
         case DPtypes.DOWNLOAD:
             return (<ProductDownload {...{ menu, makeDropDown, message:message || 'This file type cannot be displayed',
                 downloadName:title, url, loadInBrowserMsg:dataProductsState.loadInBrowserMsg,
-                fileType:dataProductsState.fileType } } />);
+                fileType:dataProductsState.fileType, loadAnyway:dataProductsState.loadAnyway, dpId } } />);
         case DPtypes.IMAGE :
             return (<MultiProductChoice {...{dataProductsState,dpId,makeDropDown,metaDataTableId, imageViewerId,whatToShow:SHOW_IMAGE, factoryKey}}/>);
         case DPtypes.TABLE :
