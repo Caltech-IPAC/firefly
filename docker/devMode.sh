@@ -1,8 +1,8 @@
 #!/bin/bash
 
 cd /opt/work/${work_dir}
-gradle -Penv=${env} ${project}:bAD
-gradle -Penv=${env} ${project}:dev &
+/opt/work/firefly/gradlew -Penv=${env} ${project}:bAD
+/opt/work/firefly/gradlew -Penv=${env} ${project}:dev &
 
 mkdir -p ${CATALINA_HOME}/webapps-ref
 # extract all war files into tomcat's webapps; mod log4j to have log sent to stdout as well

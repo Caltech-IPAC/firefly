@@ -124,7 +124,7 @@ Firefly can be configured using the JSON file:
 
 Edit this file to change the ports Firefly uses or to specify your own Java installation.
 
-Firefly requires Java 21 or later. By default, Firefly uses `"auto"` to automatically select a compatible Java runtime.
+Firefly requires Java 25 or later. By default, Firefly uses `"auto"` to automatically select a compatible Java runtime.
 
 If you want to use a Java installation already available on your system, replace the `java` entry in `config.json` with the path to your Java executable.
 
@@ -183,5 +183,5 @@ Standalone Firefly is not supported on Windows
 - **"Error contacting the GitHub API" or "No package defined to download"**: this usually means a network issue or that GitHub's API rate limit was hit. Wait a few minutes and try again, or pass a direct URL/path to a `standalone.zip` with `./install.sh -url <path-or-url>`.
 - **The installer reports a failed download or a failure expanding a package**: re-run the install; if it persists, check your network connection and firewall, or download the release manually from the [Firefly releases page](https://github.com/Caltech-IPAC/firefly/releases) and reinstall with `./install.sh -url <path-to-standalone.zip>`.
 - **`ff start` reports the port is in use**: another application is using the configured port. Change the port in `~/.firefly/config.json` or start with `firefly/bin/ff start --port <port>`.
-- **Java fails to install automatically**: install Java 21+ yourself and set its path in the `java` field of `~/.firefly/config.json`, replacing `"auto"`.
+- **Java fails to install automatically**: install Java 25+ yourself and set its path in the `java` field of `~/.firefly/config.json`, replacing `"auto"`.
 

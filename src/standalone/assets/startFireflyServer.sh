@@ -286,6 +286,7 @@ PROPS=" \
   -Dapple.awt.UIElement=true \
   -Xms${MIN_JVM_SIZE} -Xmx${MAX_JVM_SIZE} ${debugParams} \
   --add-opens java.base/java.util=ALL-UNNAMED \
+  --enable-native-access=ALL-UNNAMED \
   -XX:+UnlockExperimentalVMOptions \
   -XX:TrimNativeHeapInterval=30000 \
   -XX:-UseBASE64Intrinsics \

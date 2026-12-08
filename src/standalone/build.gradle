@@ -50,7 +50,7 @@ task stageFiles(type: Copy) {
      into stageTarget
 //      from { fireflyWar.get().archivePath }  // show firefly-1.0.war
      from { fireflyWarFile }
-     from { jar.archivePath }
+     from { jar.archiveFile }
      from configurations.bundled
 
      from("${rootDir}/src/standalone/assets")

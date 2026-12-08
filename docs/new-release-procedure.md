@@ -13,7 +13,7 @@
    - You can now use Claude to do most of this work for you
    
 ### Ensure release passes Test
-   - `gradle :firefly:test`
+   - `./gradlew :firefly:test`
    
 ### Commit, Tag, push tags
    - Commit your changes - _example message:_ "Release 2024.1.0: document updates"
