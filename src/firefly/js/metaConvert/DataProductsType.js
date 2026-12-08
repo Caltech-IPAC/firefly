@@ -149,10 +149,12 @@ export const dpdtSendToBrowser= (url, serDefParams) => {
  * @param {String} titleStr download title str
  * @param {String} url download url
  * @param {String} [loadInBrowserMsg]
+ * @param {Function} [loadAnyway] - loads the product when the user asks to, e.g. one that is too large to load
+ *                 without asking; returns a promise of the DataProductsDisplayType
  * @return {DataProductsDisplayType}
  */
-export const dpdtMessageWithDownload= (message,titleStr, url, loadInBrowserMsg=undefined) => {
-    return dpdtMessage(message, [dpdtDownload(titleStr,url,'download-0',undefined, {loadInBrowserMsg})]);
+export const dpdtMessageWithDownload= (message,titleStr, url, loadInBrowserMsg=undefined, loadAnyway=undefined) => {
+    return dpdtMessage(message, [dpdtDownload(titleStr,url,'download-0',undefined, {loadInBrowserMsg, loadAnyway})]);
 };
 
 export const dpdtMessageWithError= (message,detailMsgAry) => {

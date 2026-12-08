@@ -2,7 +2,7 @@ import {Box, Button, Link, Stack, Typography} from '@mui/joy';
 import {isObject, isString} from 'lodash';
 import React, {useEffect, useState} from 'react';
 import {
-    dispatchActivateMenuItem, dispatchSetSearchParams, doDownload
+    dispatchActivateMenuItem, dispatchResolveDataProductPromise, dispatchSetSearchParams, doDownload
 } from '../../../metaConvert/DataProductsCntlr.js';
 import {DPtypes} from '../../../metaConvert/DataProductsType';
 import {getTextFile} from '../../../rpc/CoreServices';
@@ -25,6 +25,7 @@ export function AdvancedMessage({dpId, dataProductsState, noProductMessage, doRe
         (menu?.[0].displayType===DPtypes.DOWNLOAD || menu?.[0].displayType===DPtypes.DOWNLOAD_MENU_ITEM)) {
         return (
             <ProductDownload {...{ menu, makeDropDown, message, fileType:menu[0].fileType,
+                loadAnyway:menu[0].loadAnyway, dpId,
                 downloadName:menu[0].name, url:menu[0].url, loadInBrowserMsg:menu[0].loadInBrowserMsg} } />
         );
     }
@@ -85,7 +86,7 @@ function PopupEntry({msg}) {
     return <Typography>Unknown Error Message</Typography>;
 }
 
-export function ProductDownload({menu, makeDropDown, message, url, downloadName, loadInBrowserMsg, fileType}) {
+export function ProductDownload({menu, makeDropDown, message, url, downloadName, loadInBrowserMsg, fileType, loadAnyway, dpId}) {
     const downloadButtonText = downloadName ?? 'Download';
     const showOpenUrl= url && loadInBrowserMsg;
     if (!url) return;
@@ -101,6 +102,14 @@ export function ProductDownload({menu, makeDropDown, message, url, downloadName,
             { fileType!=='html' &&
                 <CompleteButton sx={{alignSelf: 'center', pt: 3}} text={downloadButtonText}
                                                                onSuccess={() => doDownload(url)}/>
+            }
+            {loadAnyway &&
+                <CompleteButton
+                    sx={{alignSelf: 'center', pt: 3}}
+                    text='Load Anyway'
+                    primary={false}
+                    onSuccess={() => dispatchResolveDataProductPromise(dpId, loadAnyway())} // start loading only now
+                />
             }
             { showOpenUrl &&
                 <Stack alignItems='center' spacing={1}>
