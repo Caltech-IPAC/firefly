@@ -4,6 +4,13 @@
 If package.json allowed comments we would put this inline.
 
 
+## Node.js version
+
+`engines.node` (`>=26`) matches the Node version in the developer docs and the Dockerfile.
+Yarn checks it on every `yarn install`, which the build runs first, so building with an older Node fails right away
+with a clear message.  When the Node requirement changes, update it here, in `docs/firefly-developers.md` and in `docker/Dockerfile`.
+
+
 ## Runtime Dependencies
 
 We are striving to keep most of the runtime dependencies up-to-date. The react/UI dependences will change often.

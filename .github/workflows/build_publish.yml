@@ -122,7 +122,7 @@ jobs:
       # ------------------------------------------------------------
       # Export standalone.zip. Same build-args as the image build
       # above, so the `builder` stage is a cache hit; only the extra
-      # `standalone-builder` layer (gradle standalone:zip) runs.
+      # `standalone-builder` layer (gradlew standalone:zip) runs.
       # ------------------------------------------------------------
       - name: Build and export standalone.zip
         if: github.event_name == 'release' || inputs.release_tag != '' || inputs.standalone_only

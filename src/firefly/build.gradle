@@ -36,8 +36,11 @@ jar {
   includes = ['edu/caltech/ipac/**/*']
 }
 
-war.mustRunAfter ':componentLibrary:buildStories'
-warAll.dependsOn ':componentLibrary:buildStories'
+// componentLibrary is only in Firefly's own build, not in app builds that include firefly
+if (findProject(':componentLibrary')) {
+    war.mustRunAfter ':componentLibrary:buildStories'
+    warAll.dependsOn ':componentLibrary:buildStories'
+}
 
 onlinehelp {
     onlineHelpDir = "$fireflyPath/../firefly-help/"

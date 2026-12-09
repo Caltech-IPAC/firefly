@@ -63,7 +63,7 @@ COPY . .
 COPY --from=deps /root/.gradle /root/.gradle
 
 
-# Firefly must already be checked out at the commit to build (e.g. `gradlew firefly:checkoutFirefly` on the host):
+# Firefly must already be checked out at the commit to build (e.g. `git -C firefly checkout <tag>` on the host):
 # this Dockerfile is read from that checkout, so its JDK and Gradle match the code.
 WORKDIR /opt/work/${build_dir}
 ENV GRADLE_OPTS="-Dorg.gradle.daemon=false -Dorg.gradle.internal.launcher.welcomeMessageEnabled=false"
