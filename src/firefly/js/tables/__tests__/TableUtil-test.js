@@ -226,6 +226,26 @@ describe('TableUtil: ', () => {
         expect(fixPageSize(NaN)).toEqual(MAX_ROW);
     });
 
+    test('getColPxWidth', () => {
+
+        expect(TblUtil.getColPxWidth({name: 'a', prefWidth: '130px'})).toEqual(130);
+        expect(TblUtil.getColPxWidth({name: 'a', prefWidth: ' 130px '})).toEqual(130);
+        expect(TblUtil.getColPxWidth({name: 'a', prefWidth: 15})).toBeUndefined();          // characters
+        expect(TblUtil.getColPxWidth({name: 'a', prefWidth: '15'})).toBeUndefined();        // characters
+        expect(TblUtil.getColPxWidth({name: 'a', prefWidth: '130 px'})).toBeUndefined();    // unsupported; logs a warning
+        expect(TblUtil.getColPxWidth({name: 'a', prefWidth: '10em'})).toBeUndefined();      // unsupported; logs a warning
+        expect(TblUtil.getColPxWidth({name: 'a'})).toBeUndefined();
+        expect(TblUtil.getColPxWidth(undefined)).toBeUndefined();
+    });
+
+    test('getColMaxVal', () => {
+
+        expect(TblUtil.getColMaxVal({name: 'a', prefWidth: 5}, 0, [])).toEqual('OOOOO');
+        expect(TblUtil.getColMaxVal({name: 'a', width: 3}, 0, [])).toEqual('OOO');
+        // a px prefWidth isn't a character count; fall back to width
+        expect(TblUtil.getColMaxVal({name: 'a', prefWidth: '130px', width: 3}, 0, [])).toEqual('OOO');
+    });
+
     test('getTblInfo: paging', () => {
 
         const table = {

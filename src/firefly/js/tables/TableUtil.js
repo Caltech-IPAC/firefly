@@ -1164,13 +1164,31 @@ export function getColMaxValues(columns, dataAry, opt) {
     return columns.map( (cv, idx) => getColMaxVal(cv, idx, dataAry, opt));
 }
 
+/**
+ * A column's prefWidth is a number of characters, or a string like '130px' for a fixed width in pixels,
+ * e.g. for a column of icon buttons whose size doesn't depend on the font.
+ * @param {TableColumn} col
+ * @returns {number|undefined} the pixel width when prefWidth is given in px; otherwise undefined
+ */
+export function getColPxWidth(col) {
+    const {prefWidth} = col ?? {};
+    if (typeof prefWidth !== 'string') return undefined;
+    const pxMatch = prefWidth.trim().match(/^(\d+)px$/);
+    if (pxMatch) return Number(pxMatch[1]);
+    if (!/^\d+$/.test(prefWidth.trim())) {
+        logger.warn(`Unsupported prefWidth '${prefWidth}' for column ${col.name}; use a number of characters or 'NNpx'`);
+    }
+    return undefined;
+}
+
 export function getColMaxVal(col, columnIndex, dataAry,
                                 {
                                     maxAryWidth = Number.MAX_SAFE_INTEGER,
                                     maxColWidth = Number.MAX_SAFE_INTEGER,
                                     useWidth = true,
                                 }={}) {
-    const width = useWidth? col.prefWidth || col.width : 0;
+    const charPrefWidth = getColPxWidth(col) ? undefined : col.prefWidth;     // a px width isn't a character count
+    const width = useWidth? charPrefWidth || col.width : 0;
     if (width) {
         return 'O'.repeat(width);           // O is a good reference for average width of a character
     }
