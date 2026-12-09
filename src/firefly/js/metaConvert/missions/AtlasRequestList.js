@@ -8,7 +8,7 @@ import {makeServerRequestBuilder} from '../ImageDataProductsUtil.js';
 import {RangeValues,STRETCH_LINEAR,PERCENTAGE} from '../../visualize/RangeValues.js';
 import {getCellValue} from '../../tables/TableUtil.js';
 import {parseWorldPt} from '../../visualize/Point.js';
-import {convertAngle} from '../../visualize/VisUtil.js';
+import {convertAngle, convertToJ2000} from '../../visualize/VisUtil.js';
 
 const colToUse= [ 'facility_name', 'band_name', 'instrument_name', 'fname', 'wavelength',
     'file_type', 'in_ra', 'in_dec', 'dataproduct_type'];
@@ -36,7 +36,7 @@ export function makeAtlasPlotRequest(table, row, includeSingle, includeStandard,
         if (subsize && subsize>0) {
             const {UserTargetWorldPt, sizeUnit} = get(table, 'request', {});
             if (UserTargetWorldPt && sizeUnit) {
-                const wp = parseWorldPt(UserTargetWorldPt);
+                const wp = convertToJ2000(parseWorldPt(UserTargetWorldPt));
                 // cutout is requested when in_ra, in_dec, and subsize are set (see AtlasIbeDataSource)
                 req.setParam('center', `${wp.getLon()},${wp.getLat()}`); // degrees assumed if no unit
                 req.setParam('in_ra', `${wp.getLon()}`);

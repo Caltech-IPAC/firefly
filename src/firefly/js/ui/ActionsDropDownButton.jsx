@@ -3,6 +3,7 @@ import {isArray} from 'lodash';
 import React, {Fragment, useRef} from 'react';
 import {getTblById} from '../tables/TableUtil.js';
 import {SearchDetailButton} from '../visualize/ui/Buttons.jsx';
+import {getCutoutCenterFromConverter} from '../metaConvert/DataProductsFactory.js';
 import {getWorldPtFromTableRow} from '../voAnalyzer/TableAnalysis.js';
 import {getDefMenuItemKeys} from '../visualize/MenuItemKeys.js';
 import {SingleColumnMenu} from './DropDownMenu.jsx';
@@ -21,7 +22,7 @@ export function ActionsDropDownButton({searchActions, pv, tbl_id, style, tip='Se
     const buttonRef = useRef();
     const spacial= Boolean(pv);
     const {cenWpt} = spacial ? getDetailsFromSelection(primePlot(pv)) :
-                                {cenWpt:getWorldPtFromTableRow(getTblById(tbl_id))};
+                                {cenWpt:getTableRowSearchPt(getTblById(tbl_id))};
     if (!cenWpt || !mi?.clickToSearch) return <div/>;
     const dropDown = <SearchDropDown key='searchDropDown' {...{searchActions, buttonRef, spacial, tbl_id}}/>;
 
@@ -73,7 +74,7 @@ function SearchDropDown({searchActions, buttonRef, spacial, tbl_id}) {
     const plot= primePlot(pv);
     const table= tbl_id && getTblById(tbl_id);
     const {cenWpt, radius, corners, cone} = spacial ?
-        getDetailsFromSelection(plot) : {cenWpt:getWorldPtFromTableRow(table), cone:true};
+        getDetailsFromSelection(plot) : {cenWpt:getTableRowSearchPt(table), cone:true};
 
     const cornerStr = isArray(corners) ? convertWpAryToStr(corners, primePlot(pv)) : undefined;
     const includeTypes= spacial ? spacialTypes : tableTypes;
@@ -199,11 +200,19 @@ export function isSpacialActionsDropVisible(searchActions, pv) {
     return Boolean(wp0 && wp1);
 }
 
+/**
+ * The position an 'at row' search uses: the position the row's cutout is requested around if the table's converter
+ * reports one, otherwise the row's position.
+ * @param {TableModel} table
+ * @return {WorldPt|undefined}
+ */
+const getTableRowSearchPt = (table) => getCutoutCenterFromConverter(table) ?? getWorldPtFromTableRow(table);
+
 export function isTableActionsDropVisible(searchActions, tbl_id) {
     if (!searchActions?.length) return false;
     const table= getTblById(tbl_id);
     if (!table) return false;
     if (!searchActions.some( ({searchType}) => tableTypes.includes(searchType))) return false;
-    const wp= getWorldPtFromTableRow(table);
+    const wp = getTableRowSearchPt(table);
     return Boolean(wp);
 }

@@ -3,7 +3,7 @@
  */
 import {getCellValue} from '../../../tables/TableUtil.js';
 import {WebPlotRequest} from '../../../visualize/WebPlotRequest.js';
-import {makeWorldPt} from '../../../visualize/Point.js';
+import {makeWorldPt, toNum} from '../../../visualize/Point.js';
 import {CoordinateSys} from '../../../visualize/CoordSys.js';
 import {ServerRequest} from '../../../data/ServerRequest.js';
 import {isNil} from 'lodash';
@@ -24,10 +24,10 @@ import {convertAngle} from '../../../visualize/VisUtil.js';
 export function makeWebPlotRequestViaZtfIbe(tableModel, hlrow, size, cutoutSize, params = {
     dataSource: 'field'
 }) {
-    const ra = Number(getCellValue(tableModel, hlrow, 'in_ra'));
-    const dec = Number(getCellValue(tableModel, hlrow, 'in_dec'));
-    const ra_obj = Number(getCellValue(tableModel, hlrow, 'ra_obj'));
-    const dec_obj = Number(getCellValue(tableModel, hlrow, 'dec_obj'));
+    const ra = toNum(getCellValue(tableModel, hlrow, 'in_ra'));
+    const dec = toNum(getCellValue(tableModel, hlrow, 'in_dec'));
+    const ra_obj = toNum(getCellValue(tableModel, hlrow, 'ra_obj'));
+    const dec_obj = toNum(getCellValue(tableModel, hlrow, 'dec_obj'));
     const field = getCellValue(tableModel, hlrow, 'field');
     const ccdid = getCellValue(tableModel, hlrow, 'ccdid');
     const qid = getCellValue(tableModel, hlrow, 'qid');
