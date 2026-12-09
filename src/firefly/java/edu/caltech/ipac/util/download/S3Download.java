@@ -169,9 +169,19 @@ public class S3Download {
         return headers.containsKey(key) ? headers.get(key).getFirst() : null;
     }
 
+    /**
+     * Only make a conditional (If-Modified-Since) request when outfile holds a previous download.
+     * An empty file (e.g. a placeholder from File.createTempFile) is newer than the S3 object,
+     * so S3 would answer 304 Not Modified and nothing would be downloaded.
+     * Matches the guard in URLDownload.checkAlreadyDownloaded.
+     */
+    private static boolean shouldCheckIfModified(File outfile, Options options) {
+        return options.onlyIfModified() && outfile!=null && outfile.canRead() && outfile.length() > 0;
+    }
+
     private static void makeReq(GetObjectRequest.Builder rBuild, S3Ref ref, File outfile, Options options) {
         rBuild= rBuild.bucket(ref.bucket()).key(ref.key());
-        if (outfile!=null && outfile.canRead() && options.onlyIfModified()) {
+        if (shouldCheckIfModified(outfile, options)) {
             rBuild.ifModifiedSince( Instant.ofEpochMilli(outfile.lastModified()));
         }
     }
@@ -233,7 +243,7 @@ public class S3Download {
             GetObjectRequest.Builder getObjectRequestBuilder = GetObjectRequest.builder()
                     .bucket(ref.bucket())
                     .key(ref.key());
-            if (outfile.canRead() && options.onlyIfModified()) {
+            if (shouldCheckIfModified(outfile, options)) {
                 getObjectRequestBuilder= getObjectRequestBuilder.ifModifiedSince( Instant.ofEpochMilli(outfile.lastModified()));
             }
             GetObjectRequest getObjectRequest= getObjectRequestBuilder.build();
@@ -260,7 +270,7 @@ public class S3Download {
         try (S3Client client= getS3Client(ref,applyCredentials)) {
             HeadObjectRequest.Builder rBuild= HeadObjectRequest.builder().bucket(ref.bucket()).key(ref.key());
 
-            if (outfile!=null && outfile.canRead() && options.onlyIfModified()) {
+            if (shouldCheckIfModified(outfile, options)) {
                 rBuild.ifModifiedSince( Instant.ofEpochMilli(outfile.lastModified()));
             }
             HeadObjectRequest headObjectRequest= rBuild.build();
