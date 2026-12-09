@@ -97,7 +97,7 @@ describe('getBasicTitling', () => {
             'This is a GZip file. It may only be downloaded'],
         [Format.TAR, 'Download TAR file (obs 42)', 'spec (obs 42) (TAR file)',
             'This is a TAR file. It may only be downloaded'],
-        [Format.PDF, 'Open PDF file (obs 42)', 'spec (obs 42) (PDF file)',
+        [Format.PDF, 'Download PDF file (obs 42)', 'spec (obs 42) (PDF file)',
             'This is a PDF file. It may be downloaded or opened in another tab'],
         [Format.HTML, 'Open HTML file (obs 42)', 'spec (obs 42) (HTML file)',
             'This is a web page or web application. It can be opened in another tab'],
@@ -108,7 +108,7 @@ describe('getBasicTitling', () => {
     });
 
     test('a PDF or HTML file can be opened in the browser', () => {
-        expect(getBasicTitling('spec', 'obs 42', Format.PDF).loadInBrowserMsg).toBe('Open PDF File (obs 42)');
+        expect(getBasicTitling('spec', 'obs 42', Format.PDF).loadInBrowserMsg).toBe('Show PDF file in new tab (obs 42)');
         expect(getBasicTitling('spec', 'obs 42', Format.HTML).loadInBrowserMsg).toBe('Open Page (obs 42)');
         expect(getBasicTitling('spec', 'obs 42', Format.TAR).loadInBrowserMsg).toBeUndefined();
     });
