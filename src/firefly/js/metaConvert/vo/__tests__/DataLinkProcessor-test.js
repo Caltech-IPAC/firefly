@@ -353,8 +353,33 @@ describe('DataLinkProcessor:', () => {
 
         expect(result).toMatchObject({displayType: DPtypes.MESSAGE,
             message: 'No data to display: the data can only be downloaded', activeMenuLookupKey: OMM_DATALINK_URL});
-        expect(result.menu).toEqual([expect.objectContaining({displayType: DPtypes.DOWNLOAD, url: OMM_FILE_URL, menuKey: 'dlt-0'})]);
+        expect(result.menu).toEqual([expect.objectContaining({displayType: DPtypes.DOWNLOAD, url: OMM_FILE_URL, menuKey: 'dlt-0',
+            loadAnyway: expect.any(Function)})]);
         expect(dispatchUpdateActiveKey).not.toHaveBeenCalled();
+        expect(makeAnalysisActivateFunc).not.toHaveBeenCalled(); // not until the user asks for it
+    });
+
+    test('processDatalinkTable: a file too large to show is loaded, in its menu, when the user asks for it', async () => {
+        const threeGigFileRow = [OMM_ID, OMM_FILE_URL, '', '', '#this', '', 'download cadc:OMM/C140117_0290_SCI.fits',
+            'application/fits', String(3 * 1024 * 1024 * 1024)];
+        const rows = [OMM_DATALINK_ROWS[0], threeGigFileRow];   // the preview PNG, then the too large file
+        const activate = jest.fn();
+        makeAnalysisActivateFunc.mockReturnValueOnce(activate);
+
+        const result = processDatalinkTableForOmmRow({datalinkTable: makeOmmDatalinkTable(rows), options: {}, extra: {}});
+        const tooLarge = result.menu.find(({displayType}) => displayType === DPtypes.DOWNLOAD);
+        expect(tooLarge).toMatchObject({url: OMM_FILE_URL, loadAnyway: expect.any(Function)});
+        expect(makeAnalysisActivateFunc).not.toHaveBeenCalled();
+
+        const product = await tooLarge.loadAnyway();
+        const loadedIdx = result.menu.indexOf(tooLarge);
+        // the whole product: the menu with the loaded entry in place of the download, and the loaded entry active
+        expect(product).toMatchObject({displayType: DPtypes.ANALYZE, menuKey: tooLarge.menuKey, url: OMM_FILE_URL,
+            activate, activeMenuLookupKey: OMM_DATALINK_URL});
+        expect(product.menu).toHaveLength(result.menu.length);
+        expect(product.menu[loadedIdx]).toMatchObject({displayType: DPtypes.ANALYZE, menuKey: tooLarge.menuKey});
+        product.menu.forEach((entry, i) => i !== loadedIdx && expect(entry).toBe(result.menu[i]));
+        expect(makeAnalysisActivateFunc).toHaveBeenCalledTimes(1);
     });
 
     test('processDatalinkTable: SODA rows with URL semantics become service descriptor entries', () => {
@@ -431,7 +456,32 @@ describe('DataLinkProcessor:', () => {
             doFileAnalysis: true, activateParams: {dpId: 'dpId-test'}, dropDownText: undefined});
 
         expect(result).toMatchObject({displayType: DPtypes.DOWNLOAD, name: 'Download: C140117_0290 (too large to show)',
-            url: OMM_FILE_URL, menuKey: 'dlt-1', fileType: 'fits'});
+            url: OMM_FILE_URL, menuKey: 'dlt-1', fileType: 'fits', loadAnyway: expect.any(Function)});
+        expect(makeAnalysisActivateFunc).not.toHaveBeenCalled(); // not until the user asks for it
+    });
+
+    test('makeMenuEntry: a file over 2 GB gives its entry when the user asks to load it', async () => {
+        const thisDlData = {...getOmmDlData('#this'), size: 3 * 1024 * 1024 * 1024};
+        const activate = jest.fn();
+        makeAnalysisActivateFunc.mockReturnValueOnce(activate);
+
+        const result = makeMenuEntry({dlTableUrl: OMM_DATALINK_URL, dlData: thisDlData, idx: 1,
+            sourceTable: OMM_OBSCORE_TABLE, sourceRow: 0, options: {}, name: 'C140117_0290', prodTitle: undefined,
+            doFileAnalysis: true, activateParams: {dpId: 'dpId-test'}, dropDownText: undefined});
+
+        expect(await result.loadAnyway()).toMatchObject({displayType: DPtypes.ANALYZE, menuKey: 'dlt-1',
+            url: OMM_FILE_URL, activate, dlData: thisDlData});
+    });
+
+    test('makeMenuEntry: a PNG over 2 GB is still a PNG entry', () => {
+        const previewDlData = {...getOmmDlData('#preview'), size: 3 * 1024 * 1024 * 1024};
+
+        const result = makeMenuEntry({dlTableUrl: OMM_DATALINK_URL, dlData: previewDlData, idx: 0,
+            sourceTable: OMM_OBSCORE_TABLE, sourceRow: 0, options: {}, name: 'Preview', prodTitle: undefined,
+            doFileAnalysis: true, activateParams: {dpId: 'dpId-test'}, dropDownText: undefined});
+
+        expect(result).toMatchObject({displayType: DPtypes.PNG, menuKey: 'dlt-0'});
+        expect(result.loadAnyway).toBeUndefined();
     });
 
     test('makeMenuEntry: a type the client can show itself uses the file name and type analysis', () => {

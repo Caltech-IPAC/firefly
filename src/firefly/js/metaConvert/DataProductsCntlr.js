@@ -14,6 +14,7 @@ export const UPDATE_DATA_PRODUCTS= `${PREFIX}.UpdateDataProducts`;
 export const UPDATE_ACTIVE_KEY= `${PREFIX}.UpdateActiveKey`;
 export const ACTIVATE_MENU_ITEM= `${PREFIX}.ActivateMenuItem`;
 export const ACTIVATE_FILE_MENU_ITEM= `${PREFIX}.ActivateFileMenuItem`;
+export const RESOLVE_DATA_PRODUCT_PROMISE= `${PREFIX}.ResolvePromise`;
 export const SET_SEARCH_PARAMS= `${PREFIX}.SetSearchParams`;
 export const SET_SERVICE_DESC_ACTIVATE_STATUS= `${PREFIX}.SetServiceDescActiveStatus`;
 
@@ -149,6 +150,10 @@ export function dispatchUpdateActiveKey({dpId, activeMenuKeyChanges, activeFileM
 
 export function dispatchActivateMenuItem(dpId, menuKey) {
     flux.process({type: ACTIVATE_MENU_ITEM, payload: {dpId,menuKey} });
+}
+
+export function dispatchResolveDataProductPromise(dpId,dataProductPromise) {
+    flux.process({type: RESOLVE_DATA_PRODUCT_PROMISE, payload: {dpId,dataProductPromise} });
 }
 
 /**

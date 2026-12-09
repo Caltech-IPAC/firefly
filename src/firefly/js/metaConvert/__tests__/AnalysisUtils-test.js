@@ -196,7 +196,7 @@ describe('uploadAndAnalyze', () => {
         const result = await uploadAndAnalyze({request, table, row: 0, activateParams: {dpId: DP_ID}});
         expect(result.displayType).toBe(DPtypes.MESSAGE);
         expect(result.menu[0]).toMatchObject({displayType: DPtypes.DOWNLOAD, fileType: 'pdf',
-            name: 'Open PDF file (obs 42)'});
+            name: 'Download PDF file (obs 42)'});
         expect(doUploadAndAnalysis).not.toHaveBeenCalled();
     });
 
@@ -388,7 +388,7 @@ describe('make entry functions', () => {
     const URL = TEST_DIR + 'file';
 
     test.each([
-        ['makePdfEntry', makePdfEntry, DPtypes.DOWNLOAD, 'pdf', 'Open PDF file (obs 42)', 'pdf table (obs 42) (PDF file)'],
+        ['makePdfEntry', makePdfEntry, DPtypes.DOWNLOAD, 'pdf', 'Download PDF file (obs 42)', 'pdf table (obs 42) (PDF file)'],
         ['makeHtmlEntry', makeHtmlEntry, DPtypes.DOWNLOAD, 'html', 'Open HTML file (obs 42)', 'pdf table (obs 42) (HTML file)'],
         ['makeTarEntry', makeTarEntry, DPtypes.DOWNLOAD, 'tar', 'Download TAR file (obs 42)', 'pdf table (obs 42) (TAR file)'],
         ['makeGzipEntry', makeGzipEntry, DPtypes.DOWNLOAD, 'gzip', 'Download GZip file (obs 42)', 'pdf table (obs 42) (GZip file)'],
@@ -401,7 +401,7 @@ describe('make entry functions', () => {
         });
 
     test('makePdfEntry and makeHtmlEntry can be opened in the browser', () => {
-        expect(makePdfEntry(URL, undefined, 'obs 42').loadInBrowserMsg).toBe('Open PDF File (obs 42)');
+        expect(makePdfEntry(URL, undefined, 'obs 42').loadInBrowserMsg).toBe('Show PDF file in new tab (obs 42)');
         expect(makeHtmlEntry(URL, undefined, 'obs 42').loadInBrowserMsg).toBe('Open Page (obs 42)');
     });
 

@@ -28,7 +28,7 @@ import {findGridTableRows} from './TableDataProductUtils.js';
 import {dispatchAddTableTypeWatcherDef} from '../core/MasterSaga.js';
 import {zoomPlotPerViewSize, resetImageFullGridActivePlot, changeTableHighlightToMatchPlotView} from './ImageDataProductsUtil.js';
 import {
-    dataProductRoot, dispatchUpdateDataProducts, getActivateParams
+    dataProductRoot, dispatchUpdateDataProducts, getActivateParams, RESOLVE_DATA_PRODUCT_PROMISE,
 } from './DataProductsCntlr.js';
 import {dpdtMessage, dpdtSimpleMsg, DPtypes} from './DataProductsType.js';
 import {DEFAULT_DATA_PRODUCTS_COMPONENT_KEY} from 'firefly/metaConvert/DataProductConst';
@@ -42,7 +42,7 @@ const getDataProductsWatcherDef = () => ({
     testTable : (t) => isDataProductsTable(t.tbl_id),
     allowMultiples: false,
     actions: [TABLE_SELECT,TABLE_HIGHLIGHT, TABLE_UPDATE, TABLE_REMOVE,
-              TBL_RESULTS_ACTIVE, REINIT_APP,
+              TBL_RESULTS_ACTIVE, REINIT_APP, RESOLVE_DATA_PRODUCT_PROMISE,
               ADD_VIEWER, VIEWER_MOUNTED, VIEWER_UNMOUNTED, CHANGE_VIEWER_LAYOUT, UPDATE_VIEWER_CUSTOM_DATA,
               ComponentCntlr.COMPONENT_STATE_CHANGE, CHANGE_ACTIVE_PLOT_VIEW, UPDATE_VIEW_SIZE, ANY_REPLOT]
 });
@@ -179,6 +179,10 @@ function watchDataProductsTable(tbl_id, action, cancelSelf, params) {
             zoomOnNextViewSizeChange= true;
             break;
 
+        case RESOLVE_DATA_PRODUCT_PROMISE:
+            if (payload.dpId!==activateParams.dpId) break; // another data products viewer's product
+            abortPromise= awaitDataProduct(factoryKey, payload.dataProductPromise, tbl_id, activateParams, abortLastPromise);
+            break;
 
         case ADD_VIEWER:
             if (payload.mounted) {
@@ -269,23 +273,49 @@ function updateDataProducts(factoryKey, action, firstTime, tbl_id, activateParam
     const {abort, isAborted}= makeAbortHandle(abortLastPromise, keepLastLoading);
     const {imageViewerId,dpId}= activateParams;
 
-    if (!getViewer(getMultiViewRoot(), imageViewerId)) return abort;
-
-    const table = getTblById(tbl_id);
-    // check to see if tableData is available in this range.
-    if (!table || !isTblDataAvail(table.highlightedRow, table.highlightedRow + 1, table)) {
-        removeAllProducts(activateParams, tbl_id);
-        return abort;
-    }
-
-    const converter = makeDataProductsConverter(table, factoryKey);
+    const converter= validAndResolveConverter(imageViewerId, tbl_id, factoryKey, activateParams);
     if (!converter) return abort;
 
     const {layout, layoutDetail}= resolveLayout(converter, firstTime, imageViewerId, tbl_id);
-    const viewer= getViewer(getMultiViewRoot(), imageViewerId);
-    const resultPromise= requestProduct(converter, layout, layoutDetail, table, viewer, activateParams);
-    resultPromise && void handleProductResultPromise(resultPromise, dpId, tbl_id, isAborted, viewer, layout);
+    const resultPromise= requestProduct(converter, layout, layoutDetail, tbl_id, activateParams);
+    resultPromise && void handleProductResultPromise(resultPromise, dpId, tbl_id, isAborted, activateParams, layout);
     return abort;
+}
+
+/**
+ * Show a product the user asked to load, e.g. one too large to load without asking.
+ * @param {string} factoryKey
+ * @param {Promise} resultPromise - the product
+ * @param {string} tbl_id
+ * @param {ActivateParams} activateParams
+ * @param {Function} [abortLastPromise]
+ * @return {Function} the abort function, so the next row's product can stop this one from showing
+ */
+function awaitDataProduct(factoryKey, resultPromise, tbl_id, activateParams, abortLastPromise=undefined) {
+    const {abort, isAborted}= makeAbortHandle(abortLastPromise, false);
+    const {imageViewerId,dpId}= activateParams;
+    const converter = validAndResolveConverter(imageViewerId, tbl_id, factoryKey, activateParams);
+    if (!converter) return abort;
+    const {layout}= resolveLayout(converter, false, imageViewerId, tbl_id);
+    void handleProductResultPromise(resultPromise, dpId, tbl_id, isAborted, activateParams, layout);
+    return abort;
+}
+
+
+function validAndResolveConverter(imageViewerId, tbl_id, factoryKey, activateParams) {
+    if (!getViewer(getMultiViewRoot(), imageViewerId)) return;
+    const table = getTblById(tbl_id);
+    if (!confirmTable(table)) {// check to see if tableData is available in this range.
+        removeAllProducts(activateParams, tbl_id);
+        return;
+    }
+    const converter = makeDataProductsConverter(table, factoryKey);
+    return converter;
+}
+
+
+function confirmTable(table) {
+    return (table && isTblDataAvail(table.highlightedRow, table.highlightedRow + 1, table));
 }
 
 /**
@@ -324,13 +354,15 @@ function resolveLayout(converter, firstTime, imageViewerId, tbl_id) {
  * @param {DataProductsConvertType} converter
  * @param {string} layout
  * @param {string} layoutDetail
- * @param {TableModel} table
- * @param {Object} viewer - the image viewer
+ * @param {String} tbl_id
  * @param {ActivateParams} activateParams
  * @return {Promise|undefined} the product, or undefined for an unknown layout
  */
-function requestProduct(converter, layout, layoutDetail, table, viewer, activateParams) {
+function requestProduct(converter, layout, layoutDetail, tbl_id, activateParams) {
     const {converterId, threeColor, options={}}=  converter;
+    const table = getTblById(tbl_id);
+    const {imageViewerId}= activateParams;
+    const viewer= getViewer(getMultiViewRoot(), imageViewerId);
     const {highlightedRow}= getTblInfo(table);
     if (layout===SINGLE) return converter.getSingleDataProduct(table,highlightedRow,activateParams, options);
     if (layout!==GRID) return undefined;
@@ -346,7 +378,7 @@ function requestProduct(converter, layout, layoutDetail, table, viewer, activate
     }
 }
 
-async function handleProductResultPromise(p, dpId, tbl_id, isPromiseAborted, imageViewer, layout) {
+async function handleProductResultPromise(p, dpId, tbl_id, isPromiseAborted, activateParams, layout) {
     const displayTypeParams= await p;
     if (isPromiseAborted()) return;
     if (!displayTypeParams  || displayTypeParams.displayType===DPtypes.ERROR) {
@@ -360,10 +392,12 @@ async function handleProductResultPromise(p, dpId, tbl_id, isPromiseAborted, ima
     }
     dispatchUpdateDataProducts(dpId,displayTypeParams);
     if (displayTypeParams.gridNotSupported && layout===GRID) {
+        const {imageViewerId}= activateParams;
+        const imageViewer= getViewer(getMultiViewRoot(), imageViewerId);
         dispatchChangeViewerLayout(imageViewer.viewerId, SINGLE, undefined, tbl_id);
     }
     if (displayTypeParams.displayType===DPtypes.PROMISE && displayTypeParams.promise) {
-        void handleProductResultPromise(displayTypeParams.promise,dpId, tbl_id, isPromiseAborted, imageViewer, layout);
+        void handleProductResultPromise(displayTypeParams.promise,dpId, tbl_id, isPromiseAborted, activateParams, layout);
     }
 }
 

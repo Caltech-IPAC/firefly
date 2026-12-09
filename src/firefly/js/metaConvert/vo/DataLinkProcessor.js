@@ -69,6 +69,7 @@ export function processDatalinkTable({sourceTable, row, datalinkTable, activateP
             additionalServiceDescMenuList, doFileAnalysis, parsingAlgorithm:USE_ALL, options, preferCutout});
     }
 
+    if (menu.length) menu= addMenuToLoadAnyway(menu, dlTableUrl);
     const canShow= menu.length>0 && menu.some( (m) => m.displayType!==DPtypes.DOWNLOAD && (!m.size || m.size<MAX_SIZE));
     const activeMenuLookupKey= dlTableUrl;
 
@@ -99,6 +100,23 @@ export function processDatalinkTable({sourceTable, row, datalinkTable, activateP
     return  menu?.length
         ? dpdtMessage('No data to display: the data can only be downloaded',menu,{activeMenuLookupKey})
         : dpdtMessage('No data available for this row',undefined,{activeMenuLookupKey});
+}
+
+/**
+ * A menu entry's loadAnyway gives only that entry, loaded. In the menu, it should give the whole product instead, as
+ * ObsCoreConverter's loadAnyway does: the menu with the loaded entry in place of the too-large one, and active.
+ * @param {Array.<DataProductsDisplayType>} menu
+ * @param {String} activeMenuLookupKey
+ * @return {Array.<DataProductsDisplayType>} the menu, with the loadAnyway functions changed
+ */
+function addMenuToLoadAnyway(menu, activeMenuLookupKey) {
+    const newMenu= menu.map( (entry, idx) => !entry.loadAnyway ? entry : {...entry,
+        loadAnyway: async () => {
+            const loadedEntry= await entry.loadAnyway();
+            return dpdtFromMenu(newMenu.map( (e,i) => i===idx ? loadedEntry : e), idx, activeMenuLookupKey);
+        }
+    });
+    return newMenu;
 }
 
 function getDLMenuEntryData({dlTableUrl, dlData={}, idx, sourceTable}) {
@@ -138,7 +156,24 @@ function makeDLServerDefMenuEntry({dlTableUrl, dlData,idx, sourceTable, sourceRo
  * @param {ActivateParams} p.activateParams
  * @return {DataProductsDisplayType|{displayType: string, menuKey: string, name: *, url: *, fileType: *}}
  */
-function makeDLAccessUrlMenuEntry({dlTableUrl, dlData,idx, sourceTable, sourceRow, options,
+function makeDLAccessUrlMenuEntry(p) {
+    const {dlTableUrl, dlData, idx, sourceTable, sourceRow, name}= p;
+    const {semantics, size, url, dlAnalysis:{isSimpleImage}}= dlData;
+    if (!isSimpleImage && isTooBig(size)) { // offer a download; the entry is only made if the user asks for it
+        const {activeMenuLookupKey,menuKey}= getDLMenuEntryData({dlTableUrl, dlData,idx,sourceTable,sourceRow});
+        const loadAnyway= async () => makeLoadableDLAccessUrlMenuEntry(p);
+        return dpdtDownload(`Download: ${name} (too large to show)`,url,menuKey,'fits',
+            {semantics, size, activeMenuLookupKey, dlData, loadAnyway});
+    }
+    return makeLoadableDLAccessUrlMenuEntry(p);
+}
+
+/**
+ * The menu entry for an access URL, whatever its size.
+ * @param {Object} p - the same as makeDLAccessUrlMenuEntry
+ * @return {DataProductsDisplayType}
+ */
+function makeLoadableDLAccessUrlMenuEntry({dlTableUrl, dlData,idx, sourceTable, sourceRow, options,
                                       doFileAnalysis, name, prodTitle, dropDownText, activateParams}) {
 
     const {semantics,size,url, cloudAccess, dlAnalysis:{isSimpleImage}, contentType}= dlData;
@@ -147,9 +182,6 @@ function makeDLAccessUrlMenuEntry({dlTableUrl, dlData,idx, sourceTable, sourceRo
 
     if (isSimpleImage) {
         return dpdtPNG( getBasicTitling(name,'',Format.PNG)?.title, url,menuKey,{semantics, size, activeMenuLookupKey, dlData});
-    }
-    else if (isTooBig(size)) {
-        return dpdtDownload(`Download: ${name} (too large to show)`,url,menuKey,'fits',{semantics, size, activeMenuLookupKey, dlData});
     }
     else if (isNonServerAnalysisType(url,contentType)) {
         const item= doFileNameAndTypeAnalysis({url,ct:contentType,wrapWithMessage:false, name});

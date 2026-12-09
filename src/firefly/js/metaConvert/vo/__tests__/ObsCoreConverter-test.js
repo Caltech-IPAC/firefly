@@ -515,7 +515,7 @@ describe('ObsCoreConverter:', () => {
         expect(makePngEntry).toHaveBeenCalledWith(CADC_OMM_PREVIEW_URL);
     });
 
-    test('getObsCoreDataProduct: a file over a gigabyte is offered as a download', async () => {
+    test('getObsCoreDataProduct: a file over a gigabyte is offered as a download, and is not loaded', async () => {
         const bigFitsRow = [...CADC_OMM_FITS_ROW];
         bigFitsRow[7] = 2 * 1024 * 1024; // 2 GB, in kB
         const table = makeCadcOmmObsCoreTable({rows: [bigFitsRow], resources: [], tableMeta: {}});
@@ -523,8 +523,23 @@ describe('ObsCoreConverter:', () => {
         const result = await getObsCoreDataProduct(table, 0, {dpId: 'dpId-test'}, {});
         expect(result.displayType).toBe(DPtypes.MESSAGE);
         expect(result.message).toBe('Data is too large to load');
-        expect(result.menu[0].url).toBe(CADC_OMM_FITS_URL);
-        expect(uploadAndAnalyze).not.toHaveBeenCalled();
+        expect(result.menu[0]).toMatchObject({displayType: DPtypes.DOWNLOAD, url: CADC_OMM_FITS_URL,
+            loadAnyway: expect.any(Function)});
+        expect(uploadAndAnalyze).not.toHaveBeenCalled(); // not until the user asks for it
+    });
+
+    test('getObsCoreDataProduct: a file over a gigabyte is loaded when the user asks for it', async () => {
+        const bigFitsRow = [...CADC_OMM_FITS_ROW];
+        bigFitsRow[7] = 2 * 1024 * 1024; // 2 GB, in kB
+        const table = makeCadcOmmObsCoreTable({rows: [bigFitsRow], resources: [], tableMeta: {}});
+        const analyzedProduct = {displayType: DPtypes.IMAGE, menuKey: 'analyzed-0'};
+        uploadAndAnalyze.mockResolvedValueOnce(analyzedProduct);
+
+        const result = await getObsCoreDataProduct(table, 0, {dpId: 'dpId-test'}, {});
+        const product = await result.menu[0].loadAnyway();
+        expect(uploadAndAnalyze).toHaveBeenCalledTimes(1);
+        expect(uploadAndAnalyze.mock.calls[0][0].request.getURL()).toBe(CADC_OMM_FITS_URL);
+        expect(product).toBe(analyzedProduct);
     });
 
     test('getObsCoreDataProduct: a file just under a gigabyte is still analyzed', async () => {
@@ -792,13 +807,19 @@ describe('ObsCoreConverter:', () => {
         const bigFitsRow = [...CADC_OMM_FITS_ROW];
         bigFitsRow[7] = 2 * 1024 * 1024; // 2 GB, in kB
         const table = makeCadcOmmObsCoreTable({rows: [bigFitsRow], resources: [], tableMeta: {}});
+        const guessedProduct = {displayType: DPtypes.IMAGE, menuKey: 'guess-0'};
+        createGuessDataType.mockReturnValueOnce(guessedProduct);
 
         getObsCoreGridDataProduct(table, [{row: 0}], {dpId: 'dpId-test'}, {});
 
         const [promiseAry] = createGridResult.mock.calls[0];
         const [product] = await Promise.all(promiseAry);
         expect(product).toMatchObject({displayType: DPtypes.MESSAGE, message: 'Data is too large to load'});
-        expect(createGuessDataType).not.toHaveBeenCalled();
+        expect(createGuessDataType).not.toHaveBeenCalled(); // not until the user asks for it
+
+        // when asked, it is loaded the grid way, without file analysis
+        expect(await product.menu[0].loadAnyway()).toBe(guessedProduct);
+        expect(uploadAndAnalyze).not.toHaveBeenCalled();
     });
 
     test('getObsCoreGridDataProduct: service descriptors are not added to grid products', async () => {
