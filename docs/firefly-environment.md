@@ -45,14 +45,14 @@ In this example, if you set it to `/my_app_config`, it will look for `.prop` fil
 #### Build Time
 
 You can change the configuration of a build in a several ways.  First, by specifying which environment this build is for.
-To do that, you add the `-Penv=<type>` to your gradle command.  At the moment, there are 4 types of env: local, dev, test, and ops with local being the default.
+To do that, you add the `-Penv=<type>` to your ./gradlew command.  At the moment, there are 4 types of env: local, dev, test, and ops with local being the default.
 Here is an example of building Firefly Viewer for the ops environment.
 
-    $ gradle -Penv=ops :firefly:war
+    $ ./gradlew -Penv=ops :firefly:war
     
 Another example of building Firefly Viewer with the API documentation and tutorial for dev environment.
 
-    $ gradle -Penv=dev :firefly:warAll
+    $ ./gradlew -Penv=dev :firefly:warAll
 
 `firefly/config/app.config` contains a list of properties used during the build.  The `environments{}` block define properties specific for a particular environment.
 In any cases, if a property is not found for a given env, it will use the one defined outside of the `environments{}` block.

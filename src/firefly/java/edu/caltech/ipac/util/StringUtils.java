@@ -5,7 +5,7 @@ package edu.caltech.ipac.util;
 
 import edu.caltech.ipac.firefly.core.Util;
 
-import javax.validation.constraints.NotNull;
+import jakarta.validation.constraints.NotNull;
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.util.ArrayList;

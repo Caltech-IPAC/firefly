@@ -13,6 +13,8 @@ jar {
   from sourceSets.main.allJava
 }
 
+war.enabled = false      // a jar-only project; its war would read its own jar from jars/build
+
 clean {
   doFirst {
     delete "${jar.destinationDirectory}/${jar.archiveFileName}"

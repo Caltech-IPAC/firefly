@@ -2,7 +2,7 @@
 
 1. Change to dev branch and pull all new changes
 2. Ensure release passes Test
-    - `gradle :firefly:test`
+    - `./gradlew :firefly:test`
 3. Tag
    - Use the pre-release tag style of pre-#-yyyy.mm
    - _Example:_ 

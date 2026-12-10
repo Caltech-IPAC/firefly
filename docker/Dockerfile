@@ -3,21 +3,17 @@ ARG BUILDPLATFORM=linux/amd64
 # ==============================
 # Stage 1: Base dependencies
 # ==============================
-FROM --platform=${BUILDPLATFORM} eclipse-temurin:21-jdk-jammy AS base
+FROM --platform=${BUILDPLATFORM} eclipse-temurin:25-jdk-jammy AS base
 
 RUN echo "============> Build platform: $(uname -m)"
 
+# Gradle is not installed here: builds run Firefly's Gradle wrapper (firefly/gradlew), which downloads the
+# version pinned in firefly/gradle/wrapper/gradle-wrapper.properties
 RUN apt-get update && apt-get install -y \
       curl git unzip wget ca-certificates gnupg htmldoc \
     && curl -fsSL https://deb.nodesource.com/setup_26.x | bash - \
     && apt-get install -y nodejs \
     && npm install -g yarn \
-# gradle version 8.10  Not available via apt-get
-    && cd /usr/local \
-    && wget -q https://services.gradle.org/distributions/gradle-8.10-bin.zip \
-    && unzip -q gradle-8.10-bin.zip \
-    && ln -sf /usr/local/gradle-8.10/bin/gradle /usr/local/bin/gradle \
-    && rm gradle-8.10-bin.zip \
 # cleanup
     && rm -rf /var/lib/apt/lists/*;
 
@@ -38,13 +34,16 @@ RUN yarn install --ignore-platform --frozen-lockfile
 
 # Copy only minimal build descriptors (no source) so we can resolve base
 WORKDIR /opt/work/firefly
-COPY firefly/settings.gradle firefly/gradle.properties firefly/build.gradle ./
+COPY firefly/settings.gradle firefly/gradle.properties firefly/build.gradle firefly/gradlew ./
+COPY firefly/gradle/ ./gradle
 COPY firefly/buildScript/ ./buildScript
 COPY firefly/src/firefly/build.gradle src/firefly/build.gradle
+# Gradle 9 refuses to configure a project whose directory is missing
+RUN mkdir -p src/firefly_data src/standalone component-library
 
 # Warm up local Gradle/Maven caches (no build yet)
-# `gradle dependencies` downloads all declared jars
-RUN gradle --no-daemon --quiet --refresh-dependencies firefly:dependencies || true
+# downloads the wrapper's Gradle distribution and all declared jars
+RUN ./gradlew --no-daemon --quiet --refresh-dependencies firefly:dependencies || true
 
 
 # =====================================
@@ -56,7 +55,6 @@ ARG build_dir=firefly
 ARG target=firefly:warAll
 ARG env=local
 ARG BranchOverride=''
-ARG checkoutFirefly
 
 RUN echo "============> Build platform: $(uname -m)"
 
@@ -65,12 +63,13 @@ COPY . .
 COPY --from=deps /root/.gradle /root/.gradle
 
 
+# Firefly must already be checked out at the commit to build (e.g. `git -C firefly checkout <tag>` on the host):
+# this Dockerfile is read from that checkout, so its JDK and Gradle match the code.
 WORKDIR /opt/work/${build_dir}
 ENV GRADLE_OPTS="-Dorg.gradle.daemon=false -Dorg.gradle.internal.launcher.welcomeMessageEnabled=false"
-RUN if [ -z "$checkoutFirefly" ] ; then echo skip checkout ; else gradle firefly:checkoutFirefly ; fi
 # mount node_modules instead of copying it (~25s faster)
 RUN --mount=type=bind,from=deps,source=/opt/work/lib/node_modules,target=/opt/work/firefly/node_modules,rw \
-    gradle -Penv=${env} -PBranchOverride=${BranchOverride} ${target}
+    /opt/work/firefly/gradlew -Penv=${env} -PBranchOverride=${BranchOverride} ${target}
 
 
 # =====================================
@@ -80,7 +79,7 @@ FROM builder AS standalone-builder
 ARG env=local
 ARG BranchOverride=''
 RUN --mount=type=bind,from=deps,source=/opt/work/lib/node_modules,target=/opt/work/firefly/node_modules,rw \
-    gradle -Penv=${env} -PBranchOverride=${BranchOverride} standalone:zip
+    /opt/work/firefly/gradlew -Penv=${env} -PBranchOverride=${BranchOverride} standalone:zip
 
 
 # ==============================
@@ -100,7 +99,7 @@ RUN apt-get update && apt-get install -y vim procps python3 \
 # cleanup
     && rm -rf /var/lib/apt/lists/*
 
-COPY --from=tomcat:11.0.11-jre21-temurin-jammy /usr/local/tomcat /usr/local/tomcat
+COPY --from=tomcat:11.0-jre25-temurin-jammy /usr/local/tomcat /usr/local/tomcat
 COPY --from=deps /opt/work/lib/node_modules ./firefly/node_modules
 COPY --from=deps /root/.gradle /root/.gradle
 
@@ -149,7 +148,7 @@ CMD ./devMode.sh
 # /external                 : default external data directory visible to Firefly
 
 
-FROM tomcat:11.0-jre21-temurin
+FROM tomcat:11.0-jre25-temurin
 
 ARG build_dir=firefly
 ARG user=tomcat

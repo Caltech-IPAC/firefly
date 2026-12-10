@@ -237,7 +237,7 @@ task createTag(dependsOn: loadConfig) {
         def tag = project.getVersionInfo('BuildTag');
         println "tag: $tag"
 
-        exec {
+        execOps.exec {
             executable 'git'
             args 'tag'
             args '-a'
@@ -250,7 +250,7 @@ task createTag(dependsOn: loadConfig) {
             }
         }
 
-        exec {
+        execOps.exec {
             executable 'git'
             args 'push'
             if (project.hasProperty("tag_remote")) {
@@ -374,8 +374,8 @@ test {
     environment 'contextName': project['app-name']
     environment 'webappConfigPath': "${project.warDir}/WEB-INF/config/"
 
-    reports.junitXml.destination = file("$distDir/reports/${project['app-name']}/xml")
-    reports.html.destination = file("$distDir/reports/${project['app-name']}/html")
+    reports.junitXml.outputLocation = file("$distDir/reports/${project['app-name']}/xml")
+    reports.html.outputLocation = file("$distDir/reports/${project['app-name']}/html")
 
     if (project.hasProperty("category")) {
         if (project.category) {
@@ -396,7 +396,7 @@ test {
     // set heap size for the test JVM(s)
     minHeapSize = "128m"
     maxHeapSize = "2g"
-    jvmArgs '-Djava.net.preferIPv4Stack=true'
+    jvmArgs '-Djava.net.preferIPv4Stack=true', '--enable-native-access=ALL-UNNAMED'     // DuckDB and sqlite-jdbc load native libraries
 
     doFirst {
         copy {
@@ -484,7 +484,7 @@ task buildJsDoc (dependsOn: loadConfig) {
             println ">> jsdoc_config.json not found.  Skipping buildJsDoc."
             throw new StopExecutionException("jsdoc_config.json not found.  Skipping buildJsDoc.")
         }
-        def res = exec {
+        def res = execOps.exec {
             workingDir = "${project.buildDir}/jsdocs/"
             commandLine "${fireflyPath}/node_modules/.bin/jsdoc", '-c', "${project.buildDir}/jsdocs/jsdoc_config.json", '-d', "${outdir}/docs/js"
         }
@@ -563,7 +563,7 @@ task dockerImage (dependsOn: loadConfig) {
         docker_registry = docker_registry == '' || docker_registry.endsWith('/') ? docker_registry : docker_registry + '/'
         def docker_build_args = "--build-arg IMAGE_NAME=${docker_registry}${docker_repo}"
 
-        def res = exec {
+        def res = execOps.exec {
             workingDir "${project.buildDir}/docker"
             commandLine "docker build --pull -t ${docker_registry}${docker_repo}:${docker_tag} ${docker_build_args} .".split(' ')
         }
@@ -612,12 +612,12 @@ task dockerPublish (dependsOn: dockerImage) {
         def res = ''
 
         for (tag in docker_tags){
-            exec {
+            execOps.exec {
               workingDir "${project.buildDir}/docker"
               commandLine "docker tag ${docker_repo}:${dockerImage.docker_tag} ${docker_repo}:${tag}".split(' ')
             }
 
-            res = exec {
+            res = execOps.exec {
                   workingDir "${project.buildDir}/docker"
                   commandLine "docker push ${docker_repo}:${tag}".split(' ')
                 }
@@ -698,9 +698,9 @@ task onlinehelp () {
     ext.onlineHelpDir = null
     doLast {
         if (onlineHelpDir != null) {
-            exec {
+            execOps.exec {
                 workingDir onlineHelpDir
-                commandLine "gradle -PaltBuildDir=${buildDir}/war/onlinehelp ${project["app-name"]}:build".split(" ")
+                commandLine "${fireflyPath}/gradlew -PaltBuildDir=${buildDir}/war/onlinehelp ${project["app-name"]}:build".split(" ")
             }
         }
     }
@@ -711,7 +711,7 @@ task onlinehelp () {
 /**--------------------------------------  misc ----------------------------------**/
 
 task testJar(type: Jar, dependsOn: testClasses) {
-    archiveFileName = "test-${project.archivesBaseName}.jar"
+    archiveFileName = "test-${base.archivesName.get()}.jar"
     from sourceSets.test.output
     destinationDirectory = file ("$rootDir/jars/build")
 
@@ -758,7 +758,7 @@ task publishToGithub (dependsOn: loadConfig) {
                 project.property("github.auth.token"),
                 rel_title,
                 "${project.buildDir}/exec/${webapp.baseWarName}-exec.war", "${project.buildDir}/exec/${webapp.baseWarName}.war")
-        def res = exec {
+        def res = execOps.exec {
             environment 'NODE_PATH': "${fireflyPath}/node_modules"
             executable "node"
             args "${fireflyPath}/buildScript/publish-to-github.js", relConfig
@@ -821,8 +821,8 @@ task buildAndPublish( dependsOn: war ) {
     group = MAIN_GROUP
 
     doLast {
-        if (!file(war.archivePath).exists()) {
-            throw new StopExecutionException("$war.archivePath not found.  Skipping sendArtifacts.")
+        if (!war.archiveFile.get().asFile.exists()) {
+            throw new StopExecutionException("${war.archiveFile.get().asFile} not found.  Skipping sendArtifacts.")
         }
         if (!project.hasProperty("publish_host")) {
             throw new StopExecutionException("publish_host not found.  Skipping sendArtifacts.")
@@ -836,13 +836,13 @@ task buildAndPublish( dependsOn: war ) {
         def buildNum = appConfigProps.get('BuildNumber')
         def dirName = "v$major.$minor.$rev.$buildNum"
 
-        exec {
+        execOps.exec {
             commandLine "ssh", "$rhost", "mkdir -p $reposRoot/$dirName/"
         }
-        exec {
-            commandLine "scp", "$war.archivePath", "$rhost:$reposRoot/$dirName/"
+        execOps.exec {
+            commandLine "scp", "${war.archiveFile.get().asFile}", "$rhost:$reposRoot/$dirName/"
         }
-        exec {
+        execOps.exec {
             commandLine "ssh", "$rhost", "cd $reposRoot; rm current; ln -s $dirName current"
         }
     }
@@ -947,7 +947,7 @@ def copyWar(file, remoteHost) {
     execCmd(remoteHost, true, ["rm", "-r","$tomcat_home/webapps/$baseName"])
 
     if (remoteHost != null) {
-        exec {
+        execOps.exec {
             executable "scp"
             args "$file"
             args "$remoteHost:/$tomcat_home/webapps/"
@@ -961,7 +961,7 @@ def copyWar(file, remoteHost) {
 }
 
 def execCmd(remoteHost, ignoreFailure, cmdLine) {
-    exec {
+    execOps.exec {
         setIgnoreExitValue(ignoreFailure)
         executable "ssh"
         if (remoteHost != null) {

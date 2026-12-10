@@ -23,6 +23,7 @@ import edu.caltech.ipac.table.TableUtil;
 import edu.caltech.ipac.util.CollectionUtil;
 import edu.caltech.ipac.util.FormatUtil;
 import edu.caltech.ipac.util.StringUtils;
+import edu.caltech.ipac.util.XmlParserLimits;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
@@ -89,6 +90,10 @@ public class VoTableReader {
                     Pattern.CASE_INSENSITIVE );
 
     private static final Logger.LoggerImpl LOG = Logger.getLogger();
+
+    static {
+        XmlParserLimits.useJava21Defaults();      // also covers tools and tests that read VOTables without ServerContext
+    }
 
     private static final StoragePolicy FIREFLY = new ByteStoreStoragePolicy() {
         protected ByteStore attemptMakeByteStore() throws IOException {
