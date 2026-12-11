@@ -162,10 +162,10 @@ const buttonW = 650;
 
 const StandardView = ({visToolbar, title, searchDesc, imagePlot, xyPlot, tables, settingBox}) => {
 
-    const {landingPage}= useContext(AppPropertiesCtx);
+    const {landingPage,emptyResultsPage}= useContext(AppPropertiesCtx);
 
     if (!tables) {
-        return landingPage ?? <Box mt={10} ml={10}>Landing page here</Box>;
+        return emptyResultsPage ?? landingPage ?? <Box mt={10} ml={10}>Landing page here</Box>;
     }
 
     const converterId = settingBox?.props?.missionEntries?.[LC.META_MISSION];

@@ -122,7 +122,7 @@ function onReady({menu}) {
     }
     const {hasImages, hasTables, hasXyPlots} = getLayouInfo();
     if (!(hasImages || hasTables || hasXyPlots)) {
-        const goto = getActionFromUrl() || {type: SHOW_DROPDOWN};
+        const goto = getActionFromUrl() || {type: SHOW_DROPDOWN, payload: {view: 'LCUpload'}};
         if (goto) flux.process(goto);
     }
     dispatchNotifyRemoteAppReady();

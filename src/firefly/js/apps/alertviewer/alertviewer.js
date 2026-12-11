@@ -10,6 +10,9 @@ import {AlertResultView} from 'firefly/apps/alertviewer/AlertResultView';
 import {getAlertViewerCommands} from 'firefly/api/webApiCommands/AlertViewerCommands';
 import {dispatchShowDropDown} from 'firefly/core/LayoutCntlr';
 import {dispatchOnAppReady} from 'firefly/core/AppDataCntlr';
+import {LANDING_PAGE_ACTION} from '../../core/CoreConst';
+import {NoResultsPage} from '../../Firefly';
+import {StandaloneFireflyLanding} from '../../templates/fireflyviewer/StandaloneFireflyLanding';
 
 function getBasename() {
     const p = window.location.pathname || '';
@@ -76,14 +79,16 @@ export const alertviewer = {
         appTitle: 'Alert Viewer',
         backgroundMonitor: false,
         getRouter: createRouter(basename, routes),
-        appIcon: 'n/a',
+        appIcon: undefined,
         slotProps: {
             drawer: { drawerWidth:'24rem'},
-            landing: {component: AlertViewerLanding},
-        }
+            landing: {component: NoResultsPage},
+        },
+        emptyResults: <AlertViewerLanding/>,
     },
     menu: [
-        {label:'Alert', action: 'AlertUpload', primary: true, path:'/upload'},
+        {label:'', action: LANDING_PAGE_ACTION},
+        {label:'Alert', action: 'AlertUpload', landing: true, primary: true, path:'/upload'},
         {label:'Help', action:'app_data.helpLoad', type:'COMMAND'},
     ],
     webApiCommands: getAlertViewerCommands(),
