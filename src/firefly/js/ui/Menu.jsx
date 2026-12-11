@@ -2,39 +2,39 @@
  * License information at https://github.com/Caltech-IPAC/firefly/blob/master/License.txt
  */
 
+import InsightsIcon from '@mui/icons-material/Insights';
+import QuizOutlinedIcon from '@mui/icons-material/QuizOutlined';
 import {
-    Badge, Chip, CircularProgress, Divider, IconButton, ListItemDecorator, Sheet,
-    Stack, Tab, TabList, Tabs, Tooltip, Typography
+    Badge, Chip, CircularProgress, Divider, IconButton, ListItemDecorator, Sheet, Stack, Tab, TabList, Tabs, Tooltip,
+    Typography
 } from '@mui/joy';
 import {tabClasses} from '@mui/joy/Tab';
+import {logout} from 'firefly/rpc/CoreServices';
+import {useColorMode} from 'firefly/ui/FireflyRoot.jsx';
 import {debounce, isFunction} from 'lodash';
 import React, {useCallback, useContext, useEffect, useRef, useState} from 'react';
 import shallowequal from 'shallowequal';
 import {
-    COMMAND, dispatchAddPreference, dispatchSetMenu, getAppOptions,
-    getMenu, getPreference, getSelectedMenuItem, getUserInfo
+    COMMAND, dispatchAddPreference, dispatchSetMenu, getAppOptions, getMenu, getPreference, getSelectedMenuItem,
+    getUserInfo
 } from '../core/AppDataCntlr.js';
-import {flux} from '../core/ReduxFlux.js';
+import {LANDING_PAGE_ACTION} from '../core/CoreConst';
 import {
-    dispatchHideDropDown,
-    dispatchShowDropDown,
-    dispatchUpdateHintAnchorNodes,
-    getLayouInfo, getHintAnchorNodes,
+    dispatchHideDropDown, dispatchShowDropDown, dispatchUpdateHintAnchorNodes, getHintAnchorNodes, getLayouInfo,
     getResultCounts, isResultsViewDropdown, resultsViewDropdown,
 } from '../core/LayoutCntlr.js';
-import QuizOutlinedIcon from '@mui/icons-material/QuizOutlined';
+import {flux} from '../core/ReduxFlux.js';
 import {AppPropertiesCtx} from './AppPropertiesCtx.jsx';
 import {useStoreConnector} from './SimpleComponent.jsx';
-import InsightsIcon from '@mui/icons-material/Insights';
 import {ToolbarButton} from './ToolbarButton.jsx';
-import {logout} from 'firefly/rpc/CoreServices';
-import {useColorMode} from 'firefly/ui/FireflyRoot.jsx';
 
 const UploadCmd= 'FileUploadDropDownCmd';
 const TapCmd= 'TAPSearch';
 const ResultCmd= 'result';
 const MENU_PREF_ROOT='menu-visibility-';
+const HELP_ACTION='app_data.helpLoad';
 
+const isSearchTab= (item) => isItemEnabled(item) && item.action!==LANDING_PAGE_ACTION;
 
 function menuHandleAction (menuItem) {
 
@@ -81,7 +81,7 @@ export function Menu() {
         if (!menu.menuItems) return;
         const menuItems= menu.menuItems.map( (mi) => ({...mi, visible: pref[mi.action]}) );
         dispatchSetMenu({...menu, menuItems});
-    }, []);
+    }, []);// eslint-disable-line react-hooks/exhaustive-deps
 
     useEffect(() => { // make sure the selected item is visible
         if (!selected) return;
@@ -92,28 +92,28 @@ export function Menu() {
             const newMenuItems= menuItems.map( (mi) => mi===selectedItem ? {...mi, visible:true} : mi);
             updateMenu(appTitle, {...menu, menuItems:newMenuItems, selected});
         }
-    }, [selected,ready]);
+    }, [selected,ready]);// eslint-disable-line react-hooks/exhaustive-deps
 
     useEffect(() => {
         // if layoutInfo.dropdown in the store updated to results view, set selected menu tab to '' (results)
         if (isResultsViewDropdown(dropDown) && menu?.selected !== '') dispatchSetMenu({...menu, selected: ''});
-    }, [dropDown]);
+    }, [dropDown]);// eslint-disable-line react-hooks/exhaustive-deps
 
     if (!ready) return <div/>;
 
     const menuTabItems = menuItems
-        ?.filter(({action,type}) => (action!=='app_data.helpLoad' && type!=='COMMAND'))
+        ?.filter(({action,type}) => (action!==HELP_ACTION && type!=='COMMAND'))
         ?.filter(itemVisible)
         ?.filter((item) => item.type!=='COMMAND');
 
-    const helpItem= menuItems?.find(({action,type}) => (action==='app_data.helpLoad' && type==='COMMAND'));
+    const helpItem= menuItems?.find(({action,type}) => (action===HELP_ACTION && type==='COMMAND'));
 
     return (<AdjustableMenu
             {...{menuTabItems,helpItem,selected,dropDown, showUserInfo}}/>
     );
 }
 
-
+/* eslint-disable react-hooks/refs */
 function AdjustableMenu({menuTabItems, helpItem, selected, dropDown, showUserInfo}) {
     const [maskTestRender,setMaskTestRender]= useState(false);
     const [tabCount,setTabCount]= useState(-1); // use for forcing re-renders, don't start tracking until we know the tab bar element
@@ -125,8 +125,10 @@ function AdjustableMenu({menuTabItems, helpItem, selected, dropDown, showUserInf
     const tabNodesRef = useRef({first: undefined, last: undefined, upload: undefined});
 
     const showHelp= Boolean(helpItem);
+    const searchTabItems= menuTabItems.filter(isSearchTab);
+    const hasLandingTab= menuTabItems.some(({action}) => action===LANDING_PAGE_ACTION);
 
-    useEffect(() => {
+    useEffect(() => { // eslint-disable-line react-hooks/exhaustive-deps
         // force a rerender the first time size is small
         if (lastButtonSize.size!=='sm' && maskTestRender) setMaskTestRender(false);
         if (lastButtonSize.size==='sm' && !maskTestRender) setMaskTestRender(true);
@@ -135,7 +137,7 @@ function AdjustableMenu({menuTabItems, helpItem, selected, dropDown, showUserInf
     useEffect(() => {
         if (!tbarElement.element) return;
         setTabCount(menuTabItems.length); // force a rerender if number of tabs change
-    }, [menuTabItems.length]);
+    }, [menuTabItems.length]);// eslint-disable-line react-hooks/exhaustive-deps
 
     useEffect(() => {
         const newTabNodes = Object.fromEntries(Object.entries(tabNodesRef.current).filter(
@@ -147,26 +149,39 @@ function AdjustableMenu({menuTabItems, helpItem, selected, dropDown, showUserInf
 
     const setTabBarElement= useCallback((ts) => {
         tbarElement.element= ts;
-        if (ts && tabCount===-1) setTabCount(menuTabItems.length); // force a rerender when we know the html element of the tab bar
-    },[]);
+        if (ts && tabCount===-1) setTabCount(menuTabItems.length); // force a rerender when we know the HTML element of the tab bar
+    },[]);// eslint-disable-line react-hooks/exhaustive-deps
 
-    const setElement= useCallback( (key,el,action) => {
+   
+    const setElement= useCallback( (key,el,action,isLast=false) => {
         if (!el) return;
 
         // save first, last, and upload tab elements as anchors for app hints
+        // note: isLast is computed by MenuTabBar against the tabs actually rendered, since some menu items
+        // (e.g. the landing page item or disabled items) are in menuTabItems but do not render as a search tab
         if (key==='0') tabNodesRef.current['first'] = el;
-        if (key===menuTabItems.length-1+'') tabNodesRef.current['last'] = el;
+        if (isLast) tabNodesRef.current['last'] = el;
         if (action===UploadCmd) tabNodesRef.current['upload'] = el;
 
         const {tabWidths}= tabRenderedInfo;
         tabWidths[key]= Math.trunc(el.getBoundingClientRect()?.width ?? 0);
         Object.keys(tabWidths).forEach( (key) => {
-            if (Number(key)>=menuTabItems.length) tabWidths[key]= undefined;
+            if (Number(key)>=searchTabItems.length) tabWidths[key]= undefined;
         });
-    }, [menuTabItems.length]);
+    }, [searchTabItems.length]);// eslint-disable-line react-hooks/exhaustive-deps
 
-    const selectedIdx= menuTabItems?.findIndex( ({action}) => action===selected);
-    const {size,displayMask}= getTabDisplayInfo(selectedIdx, tabRenderedInfo.tabWidths,tbarElement.element,
+    // tab widths in render order: fixed tabs (landing, results) first, then the search tabs.
+    // Object.values(tabWidths) can't be used for this: integer-like keys always come before string keys
+    const fixedTabKeys= hasLandingTab ? ['landing-tab ', 'results-tab '] : ['results-tab '];
+    const {tabWidths}= tabRenderedInfo;
+
+    const orderedWidths= [
+        ...fixedTabKeys.map((k) => tabWidths[k]),
+        ...searchTabItems.map((item,idx) => tabWidths[idx+'']),
+    ];
+    const searchIdx= searchTabItems.findIndex( ({action}) => action===selected);
+    const selectedIdx= searchIdx<0 ? -1 : searchIdx+fixedTabKeys.length;
+    const {size,displayMask}= getTabDisplayInfo(selectedIdx, orderedWidths, tbarElement.element,
         lastButtonSize.size, showHelp,showUserInfo);
 
     lastButtonSize.size= size;
@@ -175,7 +190,7 @@ function AdjustableMenu({menuTabItems, helpItem, selected, dropDown, showUserInf
 
     return (
         <Stack direction='row' justifyContent={'space-between'} alignItems='flex-end' ref={(c) => setTabBarElement(c) }>
-            <MenuTabBar {...{menuTabItems,size,selected,dropDown, displayMask, setElement}}/>
+            <MenuTabBar {...{menuTabItems,searchTabItems,size,selected,dropDown, displayMask, setElement}}/>
             <Stack {...{direction:'row', alignItems:'center', alignSelf:'center', divider}} >
                 {size==='lg' && <React.Fragment/>}
                 {showHelp && <AppHelpButton {...{ menuItem:helpItem,size}}/>}
@@ -214,20 +229,20 @@ function setupTabCss(theme,size) {
 }
 
 
-function MenuTabBar({menuTabItems=[], size, selected, displayMask, setElement}) {
+function MenuTabBar({menuTabItems=[], searchTabItems=[], size, selected, displayMask, setElement}) {
     const tabSelected= selected || ResultCmd;
     const variant='soft';
     const color='primary';
-    const adjustedDisplayMask= displayMask?.slice(1);
+    const landPageItem= menuTabItems?.find(({action}) => (action===LANDING_PAGE_ACTION));
+    const adjustedDisplayMask= displayMask?.slice(landPageItem ? 2 : 1); // mask only applies to search tabs, drop the fixed tabs
 
     const tabItems= [
-        <ResultsTab {...{key:'results-tab', size, color, variant, ref: (el) => setElement('results-tab ', el)}}/>,
-        ...menuTabItems
-            .filter( isItemEnabled)
+        <ResultsTab {...{key:'results-tab', size, color, variant, first: !landPageItem,ref: (el) => setElement('results-tab ', el)}}/>,
+        ...searchTabItems
             .map(({action,label,TabRenderer,title}, idx) =>
             {
                 const tabProps = {key: idx, value:action, disableIndicator:true, color, variant,
-                    ref: (el) => setElement(idx + '', el, action),
+                    ref: (el) => setElement(idx + '', el, action, idx===searchTabItems.length-1),
                     sx: (theme) => ({ ...setupTabCss(theme,size) })
                 };
                 const tab= TabRenderer ? <TabRenderer {...tabProps} /> : <Tab {...tabProps}> {label}</Tab>;
@@ -237,6 +252,12 @@ function MenuTabBar({menuTabItems=[], size, selected, displayMask, setElement}) 
             )
             .filter((item,idx) => adjustedDisplayMask?.[idx] ?? true)
     ];
+
+
+    landPageItem && tabItems.unshift(
+        <LandingTab {...{key:'landing-tab', size, text:landPageItem.label,
+            color, variant, ref: (el) => setElement('landing-tab ', el)}}/>
+    );
 
     return (
         <Tabs {...{size, value:tabSelected,
@@ -269,6 +290,7 @@ function MenuTabBar({menuTabItems=[], size, selected, displayMask, setElement}) 
 function itemVisible(menuItem) {
      const {visible, type} = menuItem;
      if (type==='COMMAND') return true;
+     if (menuItem.action===LANDING_PAGE_ACTION) return true;
     return Boolean(visible ?? isItemPrimary(menuItem));
 }
 
@@ -345,10 +367,10 @@ function getButtonDisplayMask(tabWidths,tabBarElement,selectedTabIdx, showHelp,s
 
 function AppHelpButton({menuItem,sx,size='lg'}) {
     const {isDarkMode} = useColorMode();
-    menuItem.payload = {...menuItem.payload, isDarkMode};
+    menuItem.payload = {...menuItem.payload, isDarkMode};// eslint-disable-line react-hooks/immutability
     const onClick = useCallback(() => {
         menuHandleAction(menuItem);
-    }, []);
+    }, []);// eslint-disable-line react-hooks/exhaustive-deps
 
     return (
         <IconButton {...{sx, size, variant:'plain', color:'neutral', onClick}}>
@@ -406,7 +428,8 @@ export function SideBarMenu({closeSideBar, allowMenuHide}) {
 
 function SideBarView({menu,appTitle,closeSideBar,haveResults,selected,dropDown,
                          uploadItem,menuItems,categoryList,allowMenuHide}) {
-    const noCatItems= menuItems?.filter( ({category}) => !category) ?? [];
+    const sideBarItems= menuItems?.filter(isSearchTab) ?? []; // enabled items, without the landing page item
+    const noCatItems= sideBarItems.filter( ({category}) => !category);
     const itemLayoutSx = {alignItems:'center', justifyContent:'space-between', '.MuiChip-root': {ml: 1.5, height:'1.5rem'}};
     const itemMinWidth = '13.5rem';
     const groupSpacingY = 0.5;
@@ -474,12 +497,7 @@ function SideBarView({menu,appTitle,closeSideBar,haveResults,selected,dropDown,
                         }
 
                         {/* Other no-category items, if any */}
-                        {Boolean(noCatItems?.length) &&
-                            menuItems
-                                .filter( isItemEnabled)
-                                .filter( ({category}) => !category )
-                                .map( (item) => (<SideBarItem {...{key:item.label, item,selected,menu,closeSideBar, allowMenuHide, sx:itemLayoutSx}}/>) )
-                        }
+                        {noCatItems.map( (item) => (<SideBarItem {...{key:item.label, item,selected,menu,closeSideBar, allowMenuHide, sx:itemLayoutSx}}/>) )}
                     </Stack>
 
                     {/* Category Groups */}
@@ -487,8 +505,7 @@ function SideBarView({menu,appTitle,closeSideBar,haveResults,selected,dropDown,
                         <Stack key={cat} spacing={groupSpacingY}>
                             {Boolean(cat) && <Typography key={cat} level='title-sm'>{cat}</Typography>}
                             {
-                                menuItems
-                                    .filter( isItemEnabled)
+                                sideBarItems
                                     .filter( ({category}) => category===cat )
                                     .map( (item) => (<SideBarItem {...{key:item.label, item,selected,menu,closeSideBar, allowMenuHide, sx:itemLayoutSx}}/>) )
                             }
@@ -539,8 +556,27 @@ export const workingIndicator= (
         }}
     />);
 
+function LandingTab({size, text, color, variant,ref}) {
+    const {appIcon} = useContext(AppPropertiesCtx);
+    return (
+        <Tab {...{color, variant, value:LANDING_PAGE_ACTION, disableIndicator:true, ref,
+            sx: (theme) => {
+                return ({
+                    ...setupTabCss(theme,size),
+                    ...tabDivider(size,true), //add a divider at start too
+                    color: theme.vars.palette.success.plainColor,
+                    px: appIcon ? 1 : undefined,
+                    '&[aria-selected="true"]': { // apply this to the selected tab
+                        color: theme.vars.palette.success.plainColor,
+                    }
+                });
+            } }}>
+            {text || appIcon || 'Landing'}
+        </Tab>
+    );
+}
 
-function ResultsTab({size, color, variant,ref}) {
+function ResultsTab({size, color, variant,ref, first}) {
     const {tableLoadingCnt, imageLoadingCnt}= useStoreConnector(getCounts);
     const loading= (tableLoadingCnt+imageLoadingCnt)>0;
 
@@ -550,7 +586,7 @@ function ResultsTab({size, color, variant,ref}) {
             sx: (theme) => {
                 return ({
                     ...setupTabCss(theme,size),
-                    ...tabDivider(size,false), //add a divider at start too
+                    ...tabDivider(size,!first), //add a divider at start too
                     color: theme.vars.palette.success.plainColor,
                     '&[aria-selected="true"]': { // apply this to the selected tab
                         color: theme.vars.palette.success.plainColor,

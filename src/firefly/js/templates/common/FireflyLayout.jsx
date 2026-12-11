@@ -3,6 +3,7 @@ import React from 'react';
 import {object, bool, element, shape, elementType} from 'prop-types';
 import {Stack, Sheet, LinearProgress} from '@mui/joy';
 import {pick} from 'lodash/object.js';
+import {LANDING_PAGE_ACTION} from '../../core/CoreConst';
 
 import {LostConnection} from '../../ui/LostConnection.jsx';
 import {Alerts} from 'firefly/ui/DropDownContainer.jsx';
@@ -148,13 +149,13 @@ function BannerSection({menu, banner, useMenu=true, ...rest}) {
  */
 export const handleInitialAppNavigation = ({menu, appTitle, defaultToShowDropdown = false}) => {
     const urlAction = getActionFromUrl();
-    const landingItem = menu.find((item) => item.landing);
+    const landingItem = menu.find((item) => item.landing) || menu.find((item) => item.action===LANDING_PAGE_ACTION);
 
     let gotoAction;
     if (urlAction) {
         gotoAction = urlAction; // goto where URL points, can be TABLE_SEARCH, SHOW_DROPDOWN, etc.
     } else if (landingItem) {
-        gotoAction = { type: SHOW_DROPDOWN, view: landingItem.action }; // goto menu item with landing=true
+        gotoAction = { type: SHOW_DROPDOWN, view: landingItem.action }; // goto menu item that is landing page
     } else if (defaultToShowDropdown) {
         gotoAction = { type: SHOW_DROPDOWN }; // goto 1st shown tab that isn't "Results"
     }
@@ -162,7 +163,8 @@ export const handleInitialAppNavigation = ({menu, appTitle, defaultToShowDropdow
     if (gotoAction) {
         flux.process(gotoAction);
 
-        if (gotoAction.type === SHOW_DROPDOWN) { // app didn't start with Results view, app hint for tabs menu is not needed
+        // app didn't start with Results view or the landing page, app hint for tabs menu is not needed
+        if (gotoAction.type === SHOW_DROPDOWN && gotoAction.view !== LANDING_PAGE_ACTION) {
             dispatchAddPreference(appHintPrefName(appTitle, APP_HINT_IDS.TABS_MENU), false);
         }
     }

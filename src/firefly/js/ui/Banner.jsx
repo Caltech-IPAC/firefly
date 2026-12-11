@@ -20,8 +20,8 @@ const color='primary';
 
 export const Banner = memo( ({menu, enableVersionDialog= false, appIcon:pAppIdon, appTitle:pAppTitle, title, slotProps, sx, ...props}) => {
     const ctx = useContext(AppPropertiesCtx);
-    const {appIcon=pAppIdon, appTitle=pAppTitle} = ctx;
-    const appIconEl = appIcon && isValidElement(appIcon) ? React.cloneElement( appIcon, {
+    const {appIcon=pAppIdon, appTitle=pAppTitle, enableLandingPageTab=false} = ctx;
+    const appIconEl = !enableLandingPageTab && appIcon && isValidElement(appIcon) ? React.cloneElement( appIcon, {
                                         onClick: () => enableVersionDialog && showFullVersionInfoDialog(appTitle),
                                         title: enableVersionDialog ? getVersionTipStr(appTitle) : ''
                                     }) : undefined;
@@ -38,7 +38,7 @@ export const Banner = memo( ({menu, enableVersionDialog= false, appIcon:pAppIdon
                 <AppConfigButton/>
 
                 <Stack direction='row' {...slotProps?.icon} sx={{flexGrow:0, cursor: enableVersionDialog ? 'pointer' : 'inherit', ...slotProps?.icon?.sx}} >
-                    {appIconEl || <Box width={75}/>}
+                    {appIconEl || <Box width={enableLandingPageTab ? 0 : 75}/>}
                 </Stack>
 
                 <Stack {...{alignSelf:'flex-end', flexGrow:1, direction:'row', ...slotProps?.tabs}}>

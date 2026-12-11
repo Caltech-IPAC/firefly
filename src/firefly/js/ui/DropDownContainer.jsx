@@ -2,12 +2,14 @@
  * License information at https://github.com/Caltech-IPAC/firefly/blob/master/License.txt
  */
 
-import React, {useEffect, useState} from 'react';
+import React, {useContext, useEffect, useState} from 'react';
 import PropTypes from 'prop-types';
 import {Alert, Stack} from '@mui/joy';
+import {LANDING_PAGE_ACTION} from '../core/CoreConst';
 
 import {getDropDownInfo} from '../core/LayoutCntlr.js';
 import {GatorProtocolRootPanel} from '../visualize/ui/GatorProtocolRootPanel';
+import {AppPropertiesCtx} from './AppPropertiesCtx';
 import {SearchPanel} from './SearchPanel';
 import {HiPSSearchPanel} from '../visualize/ui/HiPSSearchPanel.jsx';
 import {IrsaCatalogSearchDefault} from '../visualize/ui/IrsaCatalogSearch.jsx';
@@ -39,6 +41,7 @@ export const irsaStandMultiOptions= [
 ];
 
 export const dropDownMap = {
+    [LANDING_PAGE_ACTION]: {view: <LandingPageWrapper/>},
     Search: {view: <SearchPanel />},
     ImageSelectDropDownCmd: {view: <ImageSearchDropDown />, layout: flexGrowWithMax},
     ImageSelectDropDownSlateCmd: {view: <ImageSearchDropDown gridSupport={true} />, layout: flexGrowWithMax},
@@ -111,6 +114,11 @@ DropDownContainer.propTypes = {
     alerts: PropTypes.node,
     watchInitArgs: PropTypes.bool
 };
+
+function LandingPageWrapper () {
+    const {landingPage} = useContext(AppPropertiesCtx);
+    return landingPage ? landingPage : <div/>;
+}
 
 export function Alerts() {
     let { msg } = useStoreConnector(getAlerts);
