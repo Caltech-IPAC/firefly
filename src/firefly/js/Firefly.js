@@ -10,8 +10,10 @@ import {set, defer, once, isArray} from 'lodash';
 import 'styles/global.css';
 
 import {APP_LOAD, dispatchAppOptions, dispatchConnectionStatus, dispatchUpdateAppData, getConnectionStatus} from './core/AppDataCntlr.js';
+import {LANDING_PAGE_ACTION} from './core/CoreConst';
 import {FireflyViewer} from './templates/fireflyviewer/FireflyViewer.js';
 import {FireflySlate} from './templates/fireflyslate/FireflySlate.jsx';
+import {LandingPage} from './templates/fireflyviewer/LandingPage';
 import {StandaloneFireflyLanding, StandaloneFireflyFooter} from './templates/fireflyviewer/StandaloneFireflyLanding.jsx';
 import {LcViewer} from './templates/lightcurve/LcViewer.jsx';
 import {HydraViewer} from './templates/hydra/HydraViewer.jsx';
@@ -119,11 +121,14 @@ const defAppProps = {
     showViewsSwitch: true,
     rightButtons: undefined,
     landingPage: <StandaloneFireflyLanding/>,
+    emptyResultsPage: <NoResultsPage/>,
     footer: <StandaloneFireflyFooter/>,
     fileDropEventAction: 'FileUploadDropDownCmd',
+    enableLandingPageTab: false,
 
     menu: [
         // archive searches category
+        {label:'', action: LANDING_PAGE_ACTION},
         {label:'Tables (TAP)', action: 'TAPSearch', primary: true, category: ARCHIVE},
         {label:'Images (SIAv2)', action: 'SIAv2Search', primary:true, category: ARCHIVE},
         {label:'Survey Maps (HiPS)', action: 'HiPSSearchPanel', primary: true, category:ARCHIVE},
@@ -548,4 +553,28 @@ function handleWebApi(webApiCommands, appProps, element, doAppRender) {
             logger.error('Unexpect status, can\'t handle web api: '+ status);
             break;
     }
+}
+
+function NoResultsPage() {
+   return (
+       <LandingPage
+           {...{
+               slotProps: {
+                   topSection: { title: 'No Results Yet' },
+                   bottomSection: {
+                       icon: undefined,
+                       text: 'How to load data',
+                       subtext: 'Use search tabs above',
+                       summaryText: 'Visualizations of the results will appear in this tab',
+                       actionItems: [
+                           { text: 'Search for data', subtext: 'using the tabs above' },
+                           { text: 'Find more search options', subtext: 'in the side menu' },
+                           { text: 'Upload a file', subtext: 'drag & drop here' }
+                       ]
+                   },
+                   tabsMenuHint: {},
+                   bgMonitorHint: {},
+               }
+           }}/>
+   );
 }

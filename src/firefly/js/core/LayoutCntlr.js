@@ -2,29 +2,30 @@
  * License information at https://github.com/Caltech-IPAC/firefly/blob/master/License.txt
  */
 
-import {take} from 'redux-saga/effects';
-
-import {get, isEqual, isEmpty, filter, pick, uniqBy, flatten} from 'lodash';
 import Enum from 'enum';
+import {MetaConst} from 'firefly/data/MetaConst';
+import {getPlotViewAry, getPlotViewById} from 'firefly/visualize/PlotViewUtil.js';
+
+import {filter, flatten, get, isEmpty, isEqual, pick, uniqBy} from 'lodash';
+import {take} from 'redux-saga/effects';
+import {CHART_ADD, CHART_REMOVE, CHART_SPACE_PATH} from '../charts/ChartsCntlr.js';
+import {getDefaultChartProps} from '../charts/ChartUtil.js';
 import {DATA_PRODUCT_ID_PREFIX, dataProductRoot} from '../metaConvert/DataProductsCntlr.js';
-import {getBackgroundInfo, isMonitored, isSearchJob} from './background/BackgroundUtil.js';
-import {flux} from './ReduxFlux';
-import {clone} from '../util/WebUtil.js';
-import { smartMerge, getActiveTableId, getTblById, findGroupByTblId, getTblIdsByGroup, } from '../tables/TableUtil.js';
 import {
-    DEFAULT_FITS_VIEWER_ID,
-    DEFAULT_PLOT2D_VIEWER_ID, PINNED_CHART_VIEWER_ID, PLOT_IMAGE, PLOT_IMAGE_START, REPLACE_VIEWER_ITEMS
+    TABLE_LOADED, TABLE_REMOVE, TABLE_SPACE_PATH, TBL_RESULTS_ACTIVE, TBL_RESULTS_ADDED, TBL_RESULTS_REMOVE
+} from '../tables/TablesCntlr.js';
+import {findGroupByTblId, getActiveTableId, getTblById, getTblIdsByGroup, smartMerge,} from '../tables/TableUtil.js';
+import {clone} from '../util/WebUtil.js';
+import {getMultiViewRoot, getViewer} from '../visualize/MultiViewCntlr.js';
+import {
+    DEFAULT_FITS_VIEWER_ID, DEFAULT_PLOT2D_VIEWER_ID, PINNED_CHART_VIEWER_ID, PLOT_IMAGE, PLOT_IMAGE_START,
+    REPLACE_VIEWER_ITEMS
 } from '../visualize/VisConst';
 import {visRoot} from '../visualize/VisStoreRoots';
-import { TBL_RESULTS_ADDED, TBL_RESULTS_REMOVE, TABLE_REMOVE, TABLE_SPACE_PATH, TBL_RESULTS_ACTIVE, TABLE_LOADED
-} from '../tables/TablesCntlr.js';
-import {CHART_ADD, CHART_REMOVE, CHART_SPACE_PATH} from '../charts/ChartsCntlr.js';
-import { getMultiViewRoot, getViewer } from '../visualize/MultiViewCntlr.js';
-import {REINIT_APP} from './CoreConst';
 import {COMMAND, getMenu} from './AppDataCntlr.js';
-import {getDefaultChartProps} from '../charts/ChartUtil.js';
-import {getPlotViewAry, getPlotViewById} from 'firefly/visualize/PlotViewUtil.js';
-import {MetaConst} from 'firefly/data/MetaConst';
+import {getBackgroundInfo, isMonitored, isSearchJob} from './background/BackgroundUtil.js';
+import {REINIT_APP} from './CoreConst';
+import {flux} from './ReduxFlux';
 
 export const LAYOUT_PATH = 'layout';
 
