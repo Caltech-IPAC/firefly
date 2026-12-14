@@ -90,9 +90,9 @@ export function getBasicTitling(title,obsTitle='',fileType='') {
         case Format.TAR : return {...defResult('TAR', 'Download'),
             message: 'This is a TAR file. It may only be downloaded',
         };
-        case Format.PDF : return {...defResult('PDF', 'Open'),
+        case Format.PDF : return {...defResult('PDF', 'Download'),
             message: 'This is a PDF file. It may be downloaded or opened in another tab',
-            loadInBrowserMsg: 'Open PDF File'+obsTitleMsg
+            loadInBrowserMsg: 'Show PDF file in new tab'+obsTitleMsg
         };
         case Format.HTML : return {...defResult('HTML', 'Open'),
             message: 'This is a web page or web application. It can be opened in another tab',
