@@ -16,6 +16,7 @@ import edu.caltech.ipac.firefly.visualize.PlotState;
 import edu.caltech.ipac.firefly.visualize.WebPlotRequest;
 import edu.caltech.ipac.util.download.FailedRequestException;
 import edu.caltech.ipac.visualize.plot.RangeValues;
+import edu.caltech.ipac.visualize.plot.plotdata.FitsRead;
 import edu.caltech.ipac.visualize.plot.plotdata.GeomException;
 import nom.tam.fits.FitsException;
 
@@ -305,38 +306,24 @@ public class ImagePlotBuilder {
     private static PlotState[] makeNoBandMultiImagePlotStateOnList(WebPlotRequest request,
                                                                    FileReadInfo[] info,
                                                                    ArrayList<Integer> infoList ) {
-        boolean cube= false;
-        if (infoList.size()>1) {
-            for (Integer v : infoList) {
-                cube = info[v].fitsRead().getPlaneNumber() > 1;
-                if (cube) break;
-            }
-        }
-
         PlotState[] stateAry = new PlotState[infoList.size()];
-        int cubePlane= 1;
         int cubeCnt= 0;
         BandState bandS;
         for (int i = 0; (i < stateAry.length); i++) {
             int n = infoList.get(i);
+            FitsRead fr= info[n].fitsRead();
             stateAry[i] = PlotStateUtil.create(request);
             bandS= stateAry[i].get(NO_BAND);
             initState(stateAry[i], info[n], NO_BAND);
             bandS.setOriginalImageIdx(n);
             bandS.setImageIdx(n);
             bandS.setMultiImageFile(stateAry.length>1);
-            if (cube) {
-                if (info[infoList.get(i)].fitsRead().getPlaneNumber()==1) {
-                    cubePlane=1;
-                    cubeCnt++;
-                    if (i>0) {
-                        stateAry[i-1].setCubeCnt(cubeCnt,Band.NO_BAND);
-                        stateAry[i-1].setCubePlaneNumber(0,Band.NO_BAND);
-                    }
-                }
-                bandS.setCubePlaneNumber(cubePlane);
+            // only cube planes get a plane number: the flux readout offsets its read into the HDU by it,
+            // so a 2-D image must keep 0 even when the file also has cubes
+            if (fr.isCube()) {
+                if (fr.getPlaneNumber()==0) cubeCnt++;
+                bandS.setCubePlaneNumber(fr.getPlaneNumber());
                 bandS.setCubeCnt(cubeCnt);
-                cubePlane++;
             }
         }
         return stateAry;
