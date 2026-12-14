@@ -7,7 +7,7 @@ import {Sheet, Stack, Typography} from '@mui/joy';
 import {MultiImageViewer} from '../../visualize/ui/MultiImageViewer.jsx';
 import {useStoreConnector} from '../../ui/SimpleComponent.jsx';
 
-import {getTblById, getTblIdsByGroup} from '../../tables/TableUtil.js';
+import {getTblById, getTblIdsByGroup, isTableLoaded} from '../../tables/TableUtil.js';
 import {visRoot} from '../../visualize/VisStoreRoots';
 import {getPlotViewAry} from 'firefly/visualize/PlotViewUtil.js';
 
@@ -42,10 +42,9 @@ function getAlertData() {
 }
 
 function useEnsureMainChart() {
-    const mainTblLoaded = useStoreConnector(() => {
-        const tbl = getTblById?.(ALERT.TABLE_1_ID);
-        return Boolean(tbl && !tbl.isFetching && tbl.tableData);
-    });
+    // true only once the table is fully loaded (Loading-Status COMPLETED), which getDefaultChartProps needs. The effect
+    // below reruns only when this changes, so turning true earlier (e.g. on the table's first page) would skip displaying the chart
+    const mainTblLoaded = useStoreConnector(() => isTableLoaded(getTblById(ALERT.TABLE_1_ID)));
 
     useEffect(() => {
         if (!mainTblLoaded) return;
