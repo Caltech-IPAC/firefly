@@ -5,7 +5,7 @@ import KeyboardDoubleArrowUp from '@mui/icons-material/KeyboardDoubleArrowUp';
 import {Box, IconButton, Stack, Typography} from '@mui/joy';
 import HelpIcon from 'firefly/ui/HelpIcon';
 import {SwitchInputFieldView} from 'firefly/ui/SwitchInputField';
-import {isEqual, isNil} from 'lodash';
+import {isNil} from 'lodash';
 import Prism from 'prismjs';
 import PropTypes from 'prop-types';
 import React, {useContext, useEffect, useRef} from 'react';
@@ -13,6 +13,9 @@ import {CheckboxGroupInputField} from '../CheckboxGroupInputField.jsx';
 import {FieldGroupAccordionPanel} from '../panel/AccordionPanel.jsx';
 import {RadioGroupInputFieldView} from '../RadioGroupInputFieldView.jsx';
 import {useFieldGroupValue} from '../SimpleComponent.jsx';
+import {FieldGroupCtx} from '../FieldGroup.jsx';
+import {getFieldVal, setFieldValue} from '../../fieldGroup/FieldGroupUtils.js';
+import {ConstraintContext} from './Constraints.js';
 import {getDataServiceOption} from './DataServicesOptions';
 import {showResultTitleDialog} from './ResultTitleDialog';
 import {ADQL_QUERY_KEY, makeTapSearchTitle, USER_ENTERED_TITLE} from './TapUtil';
@@ -80,49 +83,42 @@ export function makeConstraintEntry(constraints = {}) {
 }
 
 /**
+ * Build the constraint result a panel contributes to the search (see ConstraintContext.setConstraintFragment).
+ * This is a pure function: call it during render, from values that are reactive (props, state, field values
+ * from hooks), so it is recomputed whenever they change.
  *
- * @param {boolean} panelActive
- * @param {String} panelTitle
- * @param {String} [defErrorMessage]
- * @returns {Function}
+ * @param {Object} props
+ * @param {boolean} props.panelActive - an inactive panel contributes no constraints and no errors
+ * @param {String} props.panelTitle - used in error messages
+ * @param {InputConstraints} props.constraints - the panel's constraints, as its make...Constraints function returns them
+ * @param {boolean} [props.useSIAv2] - SIA searches use siaConstraints, others use adqlConstraintsAry
+ * @param {String} [props.defErrorMessage] - message when the panel is active but has no usable constraint
+ * @returns {ConstraintResult}
  */
-export function makePanelStatusUpdater(panelActive,panelTitle,defErrorMessage) {
-    /**
-     * @Function
-     * @param {InputConstraints} constraints
-     * @param {ConstraintResult} lastConstraintResult
-     * @param {Function} setConstraintResult - a function to set the constraint result setConstraintResult(ConstraintResult)
-     * @param {boolean} useSIAv2
-     * @String string - panel message
-     */
-    return (constraints, lastConstraintResult, setConstraintResult, useSIAv2= false) => {
-        const {valid:constraintsValid,errAry, adqlConstraintsAry, cutoutType= undefined,
-            uploadFile, TAP_UPLOAD}= constraints;
-
-        const simpleError= constraintsValid ? '' : (errAry[0]|| defErrorMessage || '');
-
-        const {adqlConstraint, constraintErrors, siaConstraints}=
-            getPanelAdqlConstraint(panelActive,panelTitle, constraintsValid,adqlConstraintsAry,constraints.siaConstraints, errAry[0], defErrorMessage, useSIAv2);
-        const cr = { adqlConstraint, constraintErrors, siaConstraints, simpleError, uploadFile, TAP_UPLOAD, cutoutType};
-        if (constraintResultDiffer(cr, lastConstraintResult)) setConstraintResult(cr);
-
-        return simpleError;
-    };
+export function makePanelConstraintResult({panelActive, panelTitle, constraints, useSIAv2=false, defErrorMessage}) {
+    const {valid:constraintsValid, errAry=[], adqlConstraintsAry, cutoutType= undefined, uploadFile, TAP_UPLOAD}= constraints;
+    const simpleError= constraintsValid ? '' : (errAry[0]|| defErrorMessage || '');
+    const {adqlConstraint, constraintErrors, siaConstraints}=
+        getPanelAdqlConstraint(panelActive,panelTitle, constraintsValid,adqlConstraintsAry,constraints.siaConstraints,
+            errAry[0], defErrorMessage, useSIAv2);
+    return { adqlConstraint, constraintErrors, siaConstraints, simpleError, uploadFile, TAP_UPLOAD, cutoutType};
 }
 
-
-function constraintResultDiffer(c1, c2) {
-    return (c1?.adqlConstraint !== c2?.adqlConstraint ||
-        (c1.simpleError!==c2.simpleError) ||
-        !isEqual(c1.constraintErrors, c2.constraintErrors) ||
-        !isEqual(c1.siaConstraints, c2.siaConstraints) ||
-        c1.upload!==c2.upload ||
-        c1.uploadFrom!==c2.uploadFrom ||
-        c1.serverFile!==c2.serverFile ||
-        c1.uploadFileName!==c2.uploadFileName||
-        !isEqual(c1.uploadColumns, c2.uploadColumns) ||
-        !isEqual(c1.TAP_UPLOAD, c2.TAP_UPLOAD)
-    );
+/**
+ * Publish a panel's constraint result to the search panel (ConstraintContext.setConstraintFragment).
+ * The fragment is replaced in place on each change and removed only when the panel unmounts: removing it on every
+ * change left a moment when it was missing, and a field change from another panel's effect in that moment
+ * let the URL API auto-search run without this panel's constraints.
+ * @param {String} panelPrefix - key of the fragment
+ * @param {ConstraintResult} constraintResult
+ */
+export function usePanelConstraintFragment(panelPrefix, constraintResult) {
+    const {setConstraintFragment}= useContext(ConstraintContext);
+    // setConstraintFragment is a new function on each search panel render, so it is not a dependency
+    useEffect(() => {
+        setConstraintFragment?.(panelPrefix, constraintResult);
+    }, [panelPrefix, constraintResult]); // eslint-disable-line react-hooks/exhaustive-deps
+    useEffect(() => () => setConstraintFragment?.(panelPrefix, ''), [panelPrefix]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 
@@ -172,25 +168,26 @@ function InternalCollapsibleCheckHeader({sx, title, helpID, children, fieldKey, 
 // maps the base (or panelId) to a key that can be used in the url api for the initial active state of the panel
 export const isPanelActiveInitArg = (base) => `${base}-isPanelActiveInitArg`;
 
+/**
+ * Make a collapsible panel header with a checkbox that turns the panel's constraints on or off.
+ * Read or set the panel's state from the panel component with useCheckHeaderPanel.
+ * @param {String} base - panel id, used to build the field keys
+ * @return {{CollapsibleCheckHeader: Function, collapsibleCheckHeaderKeys: Array.<String>,
+ *          panelKey: String, panelCheckKey: String, panelValue: String}}
+ */
 export function makeCollapsibleCheckHeader(base) {
     const panelKey= base+'-panelKey';
     const panelCheckKey= base+'-panelCheckKey';
     const panelValue= base+'-panelEnabled';
 
-    const retObj= {
-            isPanelActive: () => false,
-            setPanelActive: () => undefined,
-            collapsibleCheckHeaderKeys:  [panelKey,panelCheckKey],
-        };
-
-    retObj.CollapsibleCheckHeader= ({sx, title,helpID,message,initialStateOpen, initialStateChecked,children}) => {
-        const [getPanelActive, setPanelActive] = useFieldGroupValue(panelCheckKey);// eslint-disable-line react-hooks/rules-of-hooks
-        const [getPanelOpenStatus, setPanelOpenStatus] = useFieldGroupValue(panelKey);// eslint-disable-line react-hooks/rules-of-hooks
+    function CollapsibleCheckHeader({sx, title,helpID,message,initialStateOpen, initialStateChecked,children}) {
+        const [getPanelActive, setPanelActive] = useFieldGroupValue(panelCheckKey);
+        const setPanelOpenStatus = useFieldGroupValue(panelKey)[1];
 
         // handle the case when url api controls the active state of the panel
-        const {initArgs} = useContext(InitArgsCtx); // eslint-disable-line react-hooks/rules-of-hooks
+        const {initArgs} = useContext(InitArgsCtx);
         const isInitPanelActive = initArgs?.urlApi?.[isPanelActiveInitArg(base)];
-        useEffect(() => { // eslint-disable-line react-hooks/rules-of-hooks
+        useEffect(() => {
             if (!isNil(isInitPanelActive)) {
                 setPanelActive(isInitPanelActive ? panelValue : '');
                 setPanelOpenStatus(isInitPanelActive);
@@ -198,10 +195,6 @@ export function makeCollapsibleCheckHeader(base) {
         }, [isInitPanelActive]);
 
         const isActive= getPanelActive() === panelValue;
-        retObj.isPanelActive= () => getPanelActive() === panelValue;
-        retObj.setPanelActive= (active) => setPanelActive(active ? panelValue : '');
-        retObj.isPanelOpen= () => getPanelOpenStatus();
-        retObj.setPanelOpen= (open) => setPanelOpenStatus(open);
         return (
             <InternalCollapsibleCheckHeader {...{sx, title, helpID, checkKey:panelCheckKey, fieldKey:panelKey,
                                             message: isActive ? message:'', initialStateChecked, panelValue,
@@ -209,8 +202,30 @@ export function makeCollapsibleCheckHeader(base) {
                 {children}
             </InternalCollapsibleCheckHeader>
         );
+    }
+
+    return {CollapsibleCheckHeader, collapsibleCheckHeaderKeys: [panelKey,panelCheckKey], panelKey, panelCheckKey, panelValue};
+}
+
+/**
+ * Read and set the state of a panel whose header was made by makeCollapsibleCheckHeader.
+ * Use panelActive during render; it updates when the header's checkbox changes.
+ * isPanelActive() reads the current value at call time, for use inside effects and callbacks.
+ * @param {Object} checkHeaderCtl - the object returned by makeCollapsibleCheckHeader
+ * @param {String} checkHeaderCtl.panelKey - field key of the panel's open/closed state
+ * @param {String} checkHeaderCtl.panelCheckKey - field key of the panel's checkbox
+ * @param {String} checkHeaderCtl.panelValue - the checkbox value when the panel is active
+ * @return {{panelActive: boolean, isPanelActive: Function, setPanelActive: Function, setPanelOpen: Function}}
+ */
+export function useCheckHeaderPanel({panelKey, panelCheckKey, panelValue}) {
+    const {groupKey}= useContext(FieldGroupCtx);
+    const panelActive= useFieldGroupValue(panelCheckKey)[0]() === panelValue;
+    return {
+        panelActive,
+        isPanelActive: () => getFieldVal(groupKey, panelCheckKey) === panelValue,
+        setPanelActive: (active) => setFieldValue(groupKey, panelCheckKey, active ? panelValue : ''),
+        setPanelOpen: (open) => setFieldValue(groupKey, panelKey, open),
     };
-    return retObj;
 }
 
 

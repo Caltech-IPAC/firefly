@@ -1,8 +1,8 @@
 import {Stack, Typography} from '@mui/joy';
 import PropTypes from 'prop-types';
-import React, {useContext, useEffect, useState} from 'react';
+import React, {useContext, useEffect, useMemo} from 'react';
 import {CheckboxGroupInputField} from '../CheckboxGroupInputField.jsx';
-import {FieldGroupCtx, ForceFieldGroupValid} from '../FieldGroup.jsx';
+import {ForceFieldGroupValid} from '../FieldGroup.jsx';
 import {ListBoxInputField} from '../ListBoxInputField.jsx';
 import {RadioGroupInputField} from '../RadioGroupInputField.jsx';
 import {useFieldGroupRerender, useFieldGroupValue, useFieldGroupWatch} from '../SimpleComponent.jsx';
@@ -11,8 +11,7 @@ import {getDataServiceOption} from './DataServicesOptions';
 import {
     DebugObsCore, getPanelPrefix, makeCollapsibleCheckHeader,
     makeFieldErrorList,
-    makePanelStatusUpdater, SpatialWidth,
-} from './TableSearchHelpers.jsx';
+    makePanelConstraintResult, SpatialWidth, useCheckHeaderPanel, usePanelConstraintFragment} from './TableSearchHelpers.jsx';
 import {getTableNameAlias, makeFullyQualifiedColumn, tapHelpId} from './TapUtil.js';
 import {
     BASE_UNIT,
@@ -112,6 +111,7 @@ function makeWavelengthConstraints(filterDefinitions, fldObj, doingUpload, table
 }
 
 const checkHeaderCtl= makeCollapsibleCheckHeader(wavelengthPanelId);
+const getFilterDefinitions= (serviceId) => getDataServiceOption('filterDefinitions', serviceId, []);
 const {CollapsibleCheckHeader, collapsibleCheckHeaderKeys}= checkHeaderCtl;
 
 export function WavelengthOptions({initArgs, fieldKeys, filterDefinitionsLabel, filterDefinitions, fixedSelectionType,
@@ -256,16 +256,13 @@ WavelengthOptions.propTypes = {
 
 
 export function ObsCoreWavelengthSearch({ initArgs, serviceId, slotProps, useSIAv2, tableName }) {
-    const filterDefinitions = getDataServiceOption('filterDefinitions', serviceId, []);
+    const filterDefinitions = getFilterDefinitions(serviceId);
     const fdDefsKeys = filterDefinitions.length ? filterDefinitions.map((fd) => 'filter' + fd.name) : [];
     const fldKeys = Object.values(obsCoreWvlFieldKeys);
 
-    const { makeFldObj } = useContext(FieldGroupCtx);
-    const { setConstraintFragment, doingUpload= false } = useContext(ConstraintContext);
-    const [constraintResult, setConstraintResult] = useState({});
-    useFieldGroupRerender([...fldKeys, ...fdDefsKeys, ...collapsibleCheckHeaderKeys]); // force rerender on any change
-
-    const updatePanelStatus = makePanelStatusUpdater(checkHeaderCtl.isPanelActive(), panelValue);
+    const {doingUpload= false } = useContext(ConstraintContext);
+    const fields= useFieldGroupRerender([...fldKeys, ...fdDefsKeys, ...collapsibleCheckHeaderKeys]); // force rerender on any change
+    const {panelActive, setPanelActive, setPanelOpen}= useCheckHeaderPanel(checkHeaderCtl);
 
 
     const  {obsCoreWavelengthRangeType, obsCoreWavelengthContains, obsCoreWavelengthMinRange, obsCoreWavelengthMaxRange}= initArgs?.urlApi ?? {};
@@ -273,26 +270,24 @@ export function ObsCoreWavelengthSearch({ initArgs, serviceId, slotProps, useSIA
 
 
 
-    useEffect(() => {
-        const fldObj = makeFldObj([...fdDefsKeys, ...fldKeys]);
-        const constraints = makeWavelengthConstraints(filterDefinitions, fldObj, doingUpload, tableName );
-        updatePanelStatus(constraints, constraintResult, setConstraintResult, useSIAv2);
-    });
+    const constraintResult= useMemo(() =>
+        makePanelConstraintResult({
+            panelActive, panelTitle:panelValue, useSIAv2,
+            constraints: makeWavelengthConstraints(getFilterDefinitions(serviceId), fields, doingUpload, tableName),
+        }),
+        [panelActive, serviceId, fields, doingUpload, tableName, useSIAv2]);
 
-    useEffect(() => {
-        setConstraintFragment?.(panelPrefix, constraintResult);
-        return () => setConstraintFragment?.(panelPrefix, '');
-    }, [constraintResult, setConstraintFragment]);
+    usePanelConstraintFragment(panelPrefix, constraintResult);
 
     useFieldGroupWatch([...fdDefsKeys, obsCoreWvlFieldKeys.wvlContains, obsCoreWvlFieldKeys.wvlMin, obsCoreWvlFieldKeys.wvlMax],
         (valAry, isInit) => {
-        !isInit && valAry.some((v) => v) && checkHeaderCtl.setPanelActive(true);
+        !isInit && valAry.some((v) => v) && setPanelActive(true);
     });
 
     useEffect(() => {
         if (!apiTurnOn) return;
-        checkHeaderCtl.setPanelActive(true);
-        checkHeaderCtl.setPanelOpen(true);
+        setPanelActive(true);
+        setPanelOpen(true);
     }, [apiTurnOn]);
 
     return (
@@ -303,7 +298,7 @@ export function ObsCoreWavelengthSearch({ initArgs, serviceId, slotProps, useSIA
             initialStateOpen={false}
         >
             <Stack {...{ spacing: 2, width: SpatialWidth, justifyContent: 'flex-start', ...slotProps?.root }}>
-                <ForceFieldGroupValid forceValid={!checkHeaderCtl.isPanelActive()}>
+                <ForceFieldGroupValid forceValid={!panelActive}>
                     <WavelengthOptions {...{initArgs,
                         fieldKeys: obsCoreWvlFieldKeys,
                         filterDefinitionsLabel: 'Require coverage at the approximate center of these filters:',

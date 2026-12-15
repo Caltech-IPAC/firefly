@@ -13,8 +13,7 @@ import {
     defTapBrowserState, deleteUserService, getMaxrecHardLimit,
     loadObsCoreSchemaTables, tapHelpId, USER_ENTERED_TITLE,
     getServiceLabel,
-    getServiceNamesAsKey,
-    getTapServiceOptions,
+    getTapServiceOptions, getUserServiceAry,
 } from 'firefly/ui/tap/TapUtil.js';
 import {ValidationField} from 'firefly/ui/ValidationField.jsx';
 import {intValidator} from 'firefly/util/Validate.js';
@@ -22,10 +21,10 @@ import {makeSearchOnce} from 'firefly/util/WebUtil.js';
 import {TextButton} from 'firefly/visualize/ui/Buttons.jsx';
 import {once} from 'lodash';
 import {bool, object, shape, string} from 'prop-types';
-import React, {useContext, useEffect, useRef, useState} from 'react';
+import React, {useContext, useEffect, useMemo, useRef, useState} from 'react';
 import {InputField} from '../InputField.jsx';
 import {ListBoxInputFieldView} from '../ListBoxInputField.jsx';
-import {useFieldGroupMetaState, useFieldGroupValue} from '../SimpleComponent.jsx';
+import {useFieldGroupMetaState, useFieldGroupValue, useStoreConnector} from '../SimpleComponent.jsx';
 import {SwitchInputField} from '../SwitchInputField.jsx';
 import {ConstraintContext, getHelperConstraints, getUploadConstraint, isTapUpload} from './Constraints.js';
 import {TapTitleCustomizeButton} from './TableSearchHelpers';
@@ -74,7 +73,8 @@ export function validateAutoSearch(fields, initArgs, tapBrowserState) {
     const {urlApi = {}} = initArgs;
     if (urlApi.adql) return true;
     // disable column constraints otherwise we will get recursion error because they aren't ready by the time we execute a urlApi search
-    if (!getAdqlQuery(tapBrowserState, '', false)) return false; // if we can't build a query then we are not initialized yet
+    // no error popups: this runs in a store listener, and the popup's dispatch would call it again (stack overflow)
+    if (!getAdqlQuery(tapBrowserState, '', false, false)) return false; // if we can't build a query then we are not initialized yet
     const {valid, where} = getHelperConstraints(tapBrowserState);
     if (!valid) return false;
     const notWhereArgs = ['MAXREC', 'execute', 'schema', 'service', 'table'];
@@ -88,6 +88,18 @@ export function validateAutoSearch(fields, initArgs, tapBrowserState) {
 // end of once api functions
 //----------
 //----------
+
+/**
+ * The TAP service options, kept current as the user adds or deletes services (stored as a preference).
+ * The options are built from the subscribed values rather than read from the store inside the memo,
+ * so the React Compiler can't compute them only once.
+ * @return {Array.<Object>}
+ */
+function useTapServiceOptions() {
+    const tapOptions= useStoreConnector(() => getAppOptions().tap);
+    const userServices= useStoreConnector(() => getUserServiceAry());
+    return useMemo(() => getTapServiceOptions(tapOptions, userServices), [tapOptions, userServices]);
+}
 
 function getInitServiceUrl(tapBrowserState,initArgs,tapOps, lockedServiceUrl,lockedServiceName) {
     if (lockedServiceUrl) return lockedServiceUrl;
@@ -122,12 +134,11 @@ function TapSearchPanelImpl({initArgs= {}, titleOn=true, lockService=false, lock
     const {setVal,getVal,setFld,groupKey}= useContext(FieldGroupCtx);
     const [getTapBrowserState,setTapBrowserState]= useFieldGroupMetaState(defTapBrowserState);
     const [getUserTitle,setUserTitle]= useFieldGroupValue(USER_ENTERED_TITLE);
-    const [srvNameKey, setSrvNameKey]= useState(() => getServiceNamesAsKey());
     const [doingUpload, setDoingUpload]= useState((() => isTapUpload(getTapBrowserState())));
     const tapState= getTapBrowserState();
     if (!initArgs?.urlApi?.execute) searchFromAPIOnce(true,undefined,initArgs?.urlApi?.callId); // if not execute then mark as done, i.e. disable any auto searching
     initApiAddedServiceOnce(initArgs);  // only look for the extra service the first time
-    const tapOps= getTapServiceOptions();
+    const tapOps= useTapServiceOptions();
     const {current:clickFuncRef} = useRef({clickFunc:undefined});
     const [selectBy, setSelectBy]= useState(() => {
         const val= getVal('selectBy');
@@ -149,10 +160,7 @@ function TapSearchPanelImpl({initArgs= {}, titleOn=true, lockService=false, lock
     const obsCoreEnabled = obsCoreTableModel?.tableData?.data?.length > 0;
 
     const onTapServiceOptionSelect= (selectedOption) => {
-        if (!selectedOption) {
-            setSrvNameKey(getServiceNamesAsKey());
-            return;
-        }
+        if (!selectedOption) return;
         setVal(ADQL_QUERY_KEY, '');
         setFld(ADQL_QUERY_KEY, {placeholder: '', value: ''});
         if (!lockedServiceUrl) {
@@ -160,7 +168,6 @@ function TapSearchPanelImpl({initArgs= {}, titleOn=true, lockService=false, lock
             setServiceUrl(serviceUrl);
         }
         setObsCoreTableModel(undefined);
-        setSrvNameKey(getServiceNamesAsKey());
         setTapBrowserState({...getTapBrowserState(), serviceUrl});
     };
 
@@ -169,16 +176,18 @@ function TapSearchPanelImpl({initArgs= {}, titleOn=true, lockService=false, lock
         u && u!==serviceUrl && setServiceUrl(u);
     }, [initArgs?.searchParams?.serviceUrl]); // eslint-disable-line react-hooks/exhaustive-deps
 
+    // searchFromAPIOnce only matters if the urlApi.execute is true. The search needs both the fields and the panels'
+    // constraint fragments, which panels publish from an effect after the fields change, so check on both changes
+    const checkAutoSearch= (fields) => searchFromAPIOnce(
+        () => validateAutoSearch(fields,initArgs,getTapBrowserState()),
+        () => setTimeout(() => clickFuncRef.clickFunc?.(), 5),
+        initArgs?.urlApi?.callId
+    );
+
     useEffect(() => {
         return FieldGroupUtils.bindToStore( groupKey, (fields) => {
-            const ts= getTapBrowserState();
-            setObsCoreTableModel(ts.obsCoreTableModel);
-
-            searchFromAPIOnce( // searchFromAPIOnce only matters if the urlApi.execute is true
-                () => validateAutoSearch(fields,initArgs,ts),
-                () => setTimeout(() => clickFuncRef.clickFunc?.(), 5),
-                initArgs?.urlApi?.callId
-                );
+            setObsCoreTableModel(getTapBrowserState().obsCoreTableModel);
+            checkAutoSearch(fields);
         });
     }, []);
 
@@ -190,8 +199,10 @@ function TapSearchPanelImpl({initArgs= {}, titleOn=true, lockService=false, lock
                 setConstraintFragment: (key,value) => {
                     const fragments= getTapBrowserState().constraintFragments;
                     value ? fragments.set(key,value) : fragments.delete(key);
-                    const nextDoingUpload= isTapUpload(getTapBrowserState());
-                    if (doingUpload!==nextDoingUpload) setDoingUpload(nextDoingUpload);
+                    // panels keep this function from an earlier render, so don't compare against doingUpload here;
+                    // React skips the update when the value is unchanged
+                    setDoingUpload(isTapUpload(getTapBrowserState()));
+                    checkAutoSearch();
                 },
                 doingUpload,
     };
@@ -217,7 +228,7 @@ function TapSearchPanelImpl({initArgs= {}, titleOn=true, lockService=false, lock
 
                     <TapSearchPanelComponents {...{
                         servicesShowing, setServicesShowing, lockService, lockObsCore, lockedTableName, obsCoreLockTitle,
-                        lockedSchemaName, srvNameKey,
+                        lockedSchemaName,
                         initArgs, selectBy, setSelectBy, serviceUrl, onTapServiceOptionSelect, titleOn, tapOps, obsCoreEnabled}} />
                 </FormPanel>
             </ConstraintContext>
@@ -353,8 +364,8 @@ function Services({serviceUrl, servicesShowing, tapOps, onTapServiceOptionSelect
                                         tooltip='enter TAP URL'
                                         slotProps={{input:{sx:{width:'40rem', height: '2.25rem'}}}}
                                         onChange={(val) => {
+                                            addUserService(val.value); // add first, so the new service is in the list when it's selected
                                             onTapServiceOptionSelect(val);
-                                            addUserService(val.value);
                                         }}
                             />
 
@@ -404,7 +415,6 @@ function ServiceOpRender({ops, value, onTapServiceOptionSelect, sx, clearService
                                 onClick={(e) => {
                                     deleteUserService(value);
                                     if (clearServiceOnDelete) onTapServiceOptionSelect({value:''});
-                                    else onTapServiceOptionSelect();
                                     e.stopPropagation?.();
                                 }}
                     />

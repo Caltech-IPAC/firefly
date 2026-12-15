@@ -1,14 +1,14 @@
 import {Button, ChipDelete, FormHelperText, Stack, Typography} from '@mui/joy';
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useEffect, useMemo, useState} from 'react';
 import {getAppOptions} from '../../core/AppDataCntlr';
 import {FieldGroup} from '../../ui/FieldGroup';
 import {InputField} from '../../ui/InputField';
 import {ListBoxInputFieldView} from '../../ui/ListBoxInputField';
-import {useFieldGroupValue} from '../../ui/SimpleComponent';
+import {useFieldGroupValue, useStoreConnector} from '../../ui/SimpleComponent';
 import {SwitchInputField} from '../../ui/SwitchInputField';
 import {
-    addGatorProtoUserService, deleteUserService, getGatorProtoService, getGatorProtoServiceOptions,
-    getServiceNamesAsKey, GP_SERVICE_URL,
+    addGatorProtoUserService, deleteUserService, getGatorProtoServiceOptions, getGatorProtoServices,
+    getUserServiceAry, GP_SERVICE_URL,
 } from './GatorProtocolUtil';
 import {IrsaCatalogSearch} from './IrsaCatalogSearch';
 
@@ -27,12 +27,25 @@ export function GatorProtocolRootPanel({initArgs= {}, titleOn=false, title,
 }
 
 
+/**
+ * The Gator Protocol services, kept current as the user adds or deletes services (stored as a preference).
+ * The services are built from the subscribed values rather than read from the store inside the memo,
+ * so the React Compiler can't compute them only once.
+ * @return {Array.<Object>}
+ */
+function useGatorProtoServices() {
+    const gpOptions= useStoreConnector(() => getAppOptions().gatorProtocol);
+    const userServices= useStoreConnector(() => getUserServiceAry());
+    return useMemo(() => getGatorProtoServices(gpOptions, userServices), [gpOptions, userServices]);
+}
+
 function GatorProtocolPanelImpl({initArgs, lockedServiceUrl, lockedServiceName, lockService,
                                     lockTitle, titleOn, title= 'Gator Protocol'}) {
 
     const [getServiceUrl, setServiceUrl]= useFieldGroupValue(GP_SERVICE_URL);
     const serviceUrl= getServiceUrl();
-    const gpOps= getGatorProtoServiceOptions();
+    const gpServices= useGatorProtoServices();
+    const gpOps= useMemo(() => getGatorProtoServiceOptions(gpServices), [gpServices]);
     const servicesShowing= true;
     const showWarning= !serviceUrl;
     const [enterUrl,setEnterUrl]=  useFieldGroupValue('enterUrl');
@@ -51,9 +64,11 @@ function GatorProtocolPanelImpl({initArgs, lockedServiceUrl, lockedServiceName, 
         const serviceUrl= selectedOption?.value;
         setServiceUrl(serviceUrl);
     };
+    // from the subscribed list, so a service the user just added is found
+    const service= serviceUrl ? gpServices.find(({value}) => value===serviceUrl) : undefined;
     const searchOptionsMask= serviceUrl ?
-        (getGatorProtoService(serviceUrl)?.searchOptionsMask ?? getAppOptions()?.gatorProtocol?.searchOptionsMask) : undefined;
-    const showSqlSection= serviceUrl ? getGatorProtoService(serviceUrl)?.showSqlSection : true;
+        (service?.searchOptionsMask ?? getAppOptions()?.gatorProtocol?.searchOptionsMask) : undefined;
+    const showSqlSection= serviceUrl ? service?.showSqlSection : true;
 
     return (
         <Stack height={1}>
@@ -136,8 +151,8 @@ function Services({serviceUrl, servicesShowing, gpOps, onGatorProtoServiceOption
                                     tooltip={`enter a ${title} URL or any URL that implements the Gator protocol`}
                                     slotProps={{input:{sx:{width:'40rem', height: '2.25rem'}}}}
                                     onChange={(val) => {
+                                        addGatorProtoUserService(val.value); // add first, so the new service is in the list when it's selected
                                         onGatorProtoServiceOptionSelect(val);
-                                        addGatorProtoUserService(val.value);
                                     }}
                         />
 
@@ -187,7 +202,6 @@ function ServiceOpRender({ops, value, onGatorProtoServiceOptionSelect, sx, clear
                                 onClick={(e) => {
                                     deleteUserService(value);
                                     if (clearServiceOnDelete) onGatorProtoServiceOptionSelect({value:''});
-                                    else onGatorProtoServiceOptionSelect();
                                     e.stopPropagation?.();
                                 }}
                     />

@@ -1,6 +1,6 @@
 import {isArray} from 'lodash';
 import {dispatchAddPreference, getAppOptions, getPreference} from '../../core/AppDataCntlr';
-import {mergeServices} from '../../ui/tap/TapUtil';
+import {mergeServices, withoutListedServices} from '../../ui/tap/TapUtil';
 import {Logger} from '../../util/Logger';
 
 export const GP_SERVICE_URL = 'GP_SERVICE_URL';
@@ -13,26 +13,31 @@ const GP_SERVICES_FALLBACK= [];
 
 
 
-export function getGatorProtoServices() {
-    const {gatorProtocol} = getAppOptions();
-    const startingGpServices= hasElements(gatorProtocol?.services) ? [...gatorProtocol.services] : [...GP_SERVICES_FALLBACK];
-    const mergedServices= mergeServices(startingGpServices,gatorProtocol?.additional?.services);
-    mergedServices.push(...getUserServiceAry());
-    return mergedServices;
+/**
+ * @param {Object} [gpOptions] - the gatorProtocol app options, read from the store when not passed
+ * @param {Array} [userServices] - the services the user entered, read from the store when not passed
+ * @return {Array}
+ */
+export function getGatorProtoServices(gpOptions= getAppOptions().gatorProtocol, userServices= getUserServiceAry()) {
+    const startingGpServices= hasElements(gpOptions?.services) ? [...gpOptions.services] : [...GP_SERVICES_FALLBACK];
+    const mergedServices= mergeServices(startingGpServices,gpOptions?.additional?.services);
+    return [...mergedServices, ...withoutListedServices(userServices, mergedServices)];
 }
 
 const hasElements= (a) => Boolean(isArray(a) && a?.length);
 
 const baseName= 'User Entered';
 
-export const getGatorProtoServiceOptions= () =>
-    getGatorProtoServices().map(({label,value,userAdded=false})=>({label:value, value, labelOnly:label, userAdded}));
+/**
+ * @param {Array} [services] - as getGatorProtoServices returns them, read from the store when not passed
+ * @return {Array}
+ */
+export const getGatorProtoServiceOptions= (services= getGatorProtoServices()) =>
+    services.map(({label,value,userAdded=false})=>({label:value, value, labelOnly:label, userAdded}));
 
-function getUserServiceAry() {
+export function getUserServiceAry() {
     return getPreference(USER_SERVICE_PREFS, []);
 }
-
-export const getServiceNamesAsKey= () => getGatorProtoServiceOptions().map(({label}) => label).join('-');
 
 export function addGatorProtoUserService(serviceUrl) {
     const userServices= getUserServiceAry();
@@ -48,14 +53,14 @@ export function addGatorProtoUserService(serviceUrl) {
 
     const maxNum = usedNumAry?.length ? Math.max(...usedNumAry) : 0;
     const label= userServices.every( (s) => s.label!==baseName) ? baseName : baseName + ` - ${maxNum + 1}`;
-    userServices.push({
+    // a new array, not a push onto the stored one, so the store change is seen and the service list updates
+    dispatchAddPreference(USER_SERVICE_PREFS, [...userServices, {
         label,
         value: serviceUrl,
         userAdded: true,
         showSqlSection:false,
         searchOptionsMask: getAppOptions()?.gatorProtocol?.searchOptionsMask
-    });
-    dispatchAddPreference(USER_SERVICE_PREFS, userServices);
+    }]);
 }
 
 export function deleteUserService(serviceUrl) {
