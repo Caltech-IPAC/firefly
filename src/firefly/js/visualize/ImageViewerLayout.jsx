@@ -273,15 +273,16 @@ const ImageViewerContents= memo(({drawLayersAry=[],plotView,eventCallback,cursor
 
 function scrollMove(plotDrag, plotId, screenX,screenY) {
     const {pv}= currentP(plotId);
-    const newScrollPt= plotDrag(screenX,screenY, pv);
+    const result= plotDrag(screenX,screenY, pv);
+    if (!result) return;
     if (isImage(primePlot(pv))) {
-        dispatchProcessScroll({plotId,scrollPt:newScrollPt});
+        dispatchProcessScroll({plotId,scrollPt:result});
     }
     else {
         const cc= CysConverter.make(primePlot(pv));
-        const wp= cc.getWorldCoords(newScrollPt);
+        const wp= cc.getWorldCoords(result.wp);
         if (!wp) return;
-        dispatchChangeCenterOfProjection({plotId,centerProjPt:wp});
+        dispatchChangeCenterOfProjection({plotId,centerProjPt:wp, roll:result.roll});
     }
 }
 

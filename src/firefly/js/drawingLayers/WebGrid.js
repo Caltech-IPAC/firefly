@@ -6,8 +6,11 @@
 
 
 import  {isBoolean} from 'lodash';
-import {clone, isDefined} from '../util/WebUtil.js';
- import {ANY_REPLOT, CHANGE_CENTER_OF_PROJECTION, MODIFY_CUSTOM_FIELD, UPDATE_VIEW_SIZE} from '../visualize/VisConst';
+import {clone} from '../util/WebUtil.js';
+ import {
+     ANY_REPLOT, CHANGE_CENTER_OF_PROJECTION, CHANGE_HIPS, FLIP, MODIFY_CUSTOM_FIELD, PROCESS_SCROLL, RECENTER, ROTATE,
+     UPDATE_VIEW_SIZE
+ } from '../visualize/VisConst';
 import {makeDrawingDef} from '../visualize/draw/DrawingDef.js';
 import DrawLayer, {ColorChangeType}  from '../visualize/draw/DrawLayer.js';
 import CsysConverter from '../visualize/CsysConverter.js';
@@ -15,7 +18,7 @@ import {currentP} from '../visualize/PlotViewUtil.js';
 import {makeFactoryDef} from '../visualize/draw/DrawLayerFactory.js';
 import {getUIComponent} from './WebGridUI.jsx';
 import { makeGridDrawData } from './ComputeWebGridData.js';
-import {changeHiPSProjectionCenterAndType, isHiPSAitoff, isImage} from '../visualize/WebPlot.js';
+import {isImage} from '../visualize/WebPlot.js';
 import {getPreference} from '../core/AppDataCntlr.js';
 import {flux} from '../core/ReduxFlux.js';
 import CoordinateSys from '../visualize/CoordSys.js';
@@ -47,6 +50,25 @@ const  DEF_GRID_COLOR = 'green';
  
 var idCnt=0;
 
+const pendingGridUpdates= new Set();
+
+/** actions that change what is visible, the grid is recomputed by a scheduled UPDATE_GRID after the store is updated */
+const DEFERRED_ACTIONS= [CHANGE_CENTER_OF_PROJECTION, CHANGE_HIPS, PROCESS_SCROLL, RECENTER, ROTATE, FLIP];
+
+/**
+ * Dispatch UPDATE_GRID for a plot after the current action is done. Several requests before it runs, such as
+ * during a drag, are combined into one update.
+ * @param {String} plotId
+ */
+function scheduleGridUpdate(plotId) {
+    if (pendingGridUpdates.has(plotId)) return;
+    pendingGridUpdates.add(plotId);
+    setTimeout(() => {
+        pendingGridUpdates.delete(plotId);
+        flux.process({ type: UPDATE_GRID, payload: { plotId}});
+    });
+}
+
 /**
  *  @param  params
  * @return {Function}
@@ -65,7 +87,8 @@ function creator(params) {
         destroyWhenAllUserDetached: true,
     };
     
-    return DrawLayer.makeDrawLayer( id, TYPE_ID, 'Coordinate Grid', options , drawingDef, [UPDATE_VIEW_SIZE, UPDATE_GRID ]);
+    return DrawLayer.makeDrawLayer( id, TYPE_ID, 'Coordinate Grid', options , drawingDef,
+        [UPDATE_VIEW_SIZE, UPDATE_GRID, PROCESS_SCROLL, RECENTER, ROTATE, FLIP]);
 }
 
  /**
@@ -80,15 +103,16 @@ function creator(params) {
 
 function getDrawData(dataType, plotId, drawLayer, action, lastDataRet){
 
-     let {plot}= currentP(plotId);
-     if (!plot)return null;
-
-     const projectionTypeChange= action.type===CHANGE_CENTER_OF_PROJECTION && isDefined(action.payload.fullSky);
-     if (projectionTypeChange) {
-         let aitoff= isHiPSAitoff(plot);
-         aitoff= !aitoff;
-         plot= changeHiPSProjectionCenterAndType(plot,undefined,aitoff);
+     // Draw layer reducers run before the store is updated, so currentP() still returns the plot from before this
+     // action. For these actions keep the current grid, the UPDATE_GRID that is scheduled in getLayerChanges
+     // recomputes it from the updated plot.
+     if (DEFERRED_ACTIONS.includes(action.type)) {
+         const lastData= drawLayer.drawData?.data?.[plotId];
+         if (lastData) return lastData;
      }
+
+     const {plot}= currentP(plotId);
+     if (!plot)return null;
 
      const cc= CsysConverter.make(plot);
      if (!cc) return null;
@@ -119,13 +143,21 @@ function getDrawData(dataType, plotId, drawLayer, action, lastDataRet){
                  return {drawData};
              }
              break;
+         case CHANGE_CENTER_OF_PROJECTION:
+             // locked or WCS matched plots can be recentered or turned with the plot that moved
+             drawLayer.plotIdAry.forEach( (id) => scheduleGridUpdate(id));
+             scheduleGridUpdate(action.payload.plotId);
+             break;
          case UPDATE_VIEW_SIZE:
-             setTimeout(() => {
-                 flux.process({ type: UPDATE_GRID, payload: { plotId: action.payload.plotId}});
-             });
+         case CHANGE_HIPS:
+         case PROCESS_SCROLL: // images: the grid only covers the visible part of the image
+         case RECENTER:
+         case ROTATE: // the label angles include the rotation and flip of the view
+         case FLIP:
+             // recompute after the store has been updated with this action
+             scheduleGridUpdate(action.payload.plotId);
              break;
          case UPDATE_GRID:
-         case CHANGE_CENTER_OF_PROJECTION:
              if (drawLayer.drawData?.data ) {
                  const data = Object.keys(drawLayer.drawData.data).reduce((d, plotId) => {
                      d[plotId] = isImage(currentP(plotId).plot) ? drawLayer.drawData.data[plotId] : null;

@@ -13,7 +13,7 @@ import {
     ActionScope, FullType, IMAGE_PLOT_KEY, PLOT_IMAGE, PLOT_IMAGE_FAIL, UserZoomTypes, WCS_MATCH, WcsMatchType
 } from '../VisConst';
 import {dlRoot, visRoot} from '../VisStoreRoots';
-import {isEastLeftOfNorth, isPlotRotatedNorth} from '../WebPlotAnalysis';
+import {isEastLeftOfNorth} from '../WebPlotAnalysis';
 import {
     applyToOnePvOrAll, findCurrentCenterPoint, getCubePlaneIdx, getCenterOfProjection, getCorners, getCubeLength,
     getDrawLayerByType,
@@ -21,12 +21,13 @@ import {
     getPlotViewAry, getPlotViewById, hasWCSProjection, isCube, isRotationMatching, operateOnOthersInPositionGroup,
     primePlot, refreshP, currentP
 } from '../PlotViewUtil.js';
-import {isHiPS, isImage} from '../WebPlot.js';
+import {getDevPixScaleDeg, isHiPS, isImage} from '../WebPlot.js';
 import {PlotAttribute} from '../PlotAttribute';
 import {getArcSecPerPix, getEstimatedFullZoomFactor, getZoomLevelForScale} from '../ZoomUtil.js';
 import {RotateType} from '../PlotState.js';
-import {CCUtil} from '../CsysConverter.js';
-import {makeScreenPt, pointEquals} from '../Point.js';
+import {CCUtil, CysConverter} from '../CsysConverter.js';
+import {makeDevicePt, makeScreenPt, pointEquals} from '../Point.js';
+import {getPositionAngle} from '../VisUtil.js';
 import CoordinateSys from '../CoordSys';
 import ImageOutline from '../../drawingLayers/ImageOutline';
 import {dispatchAddActionWatcher} from '../../core/MasterSaga';
@@ -154,7 +155,7 @@ export function wcsMatchActionCreator(action) {
         else if (hips) {
             dispatchZoom({plotId, userZoomType: UserZoomTypes.LEVEL, level:masterPlot.zoomFactor});
             dispatchChangeCenterOfProjection({plotId,centerProjPt:getCenterOfProjection(masterPlot)});
-            dispatchChangeHiPS({plotId, coordSys: masterPlot.imageCoordSys});
+            dispatchChangeHiPS({plotId, coordSys: masterPlot.imageCoordSys, keepRoll:true});
             visRoot= getState()[IMAGE_PLOT_KEY];
             const imagePv= visRoot.plotViewAry.find( (aPv) => isImage(primePlot(aPv)));
             const hipsPV= getPlotViewById(visRoot,plotId);
@@ -281,22 +282,24 @@ function matchHiPSToImage(pv, hipsPVidAry) {
     if (!dl) dispatchCreateDrawLayer(ImageOutline.TYPE_ID);
     const connectPids= dl ? dl.plotIdAry : [];
     const asPerPix= getArcSecPerPix(plot,plot.zoomFactor);
+    // When the image is north up in a coordinate system the HiPS supports, the HiPS uses that coordinate system
+    // with the poles locked. Otherwise the HiPS uses free rotation and turns to match the image.
+    const northUpCsys= [CoordinateSys.EQ_J2000, CoordinateSys.ECL_J2000, CoordinateSys.GALACTIC]
+        .find( (csys) => isImageNorthUp(pv, csys));
     hipsPVidAry.forEach( (id) => {
         dispatchAttributeChange({ plotId:id, overlayColorScope:false, positionScope:false, changes:attributes});
         if (!connectPids.includes(id)) dispatchAttachLayerToPlot(ImageOutline.TYPE_ID, id);
-        dispatchChangeCenterOfProjection({plotId:id, centerProjPt:wpCenter, doWcsImageMatching:false});
-        //Since HiPs map only support JS2000 and Galactic coordinates, only the image is plotted with these two coordinates
-        //the change is dispatched. If not, do nothing
-        const eqNorth= isPlotRotatedNorth(plot, CoordinateSys.EQ_J2000);
-        const eclNorth= isPlotRotatedNorth(plot, CoordinateSys.ECL_J2000);
-        const gNorth= isPlotRotatedNorth(plot, CoordinateSys.GALACTIC);
-        if (eqNorth || gNorth || eclNorth) {
+        if (northUpCsys) {
+            dispatchChangeCenterOfProjection({plotId:id, centerProjPt:wpCenter, doWcsImageMatching:false});
             const hpv= getPlotViewById(visRoot(),id);
-            if (!isRotationMatching(pv, hpv)) {
-                if (eqNorth)     dispatchChangeHiPS({plotId: id, coordSys: CoordinateSys.EQ_J2000});
-                if (eclNorth)    dispatchChangeHiPS({plotId: id, coordSys: CoordinateSys.ECL_J2000});
-                else if (gNorth) dispatchChangeHiPS({plotId: id, coordSys: CoordinateSys.GALACTIC});
-            }
+            if (!isRotationMatching(pv, hpv)) dispatchChangeHiPS({plotId: id, coordSys: northUpCsys});
+            if (!(hpv.plotViewCtx.hipsLockPoles ?? true)) dispatchChangeCenterOfProjection({plotId:id, lockPoles:true});
+        }
+        else {
+            const hipsCsys= primePlot(getPlotViewById(visRoot(),id))?.imageCoordSys;
+            const roll= getHiPSRollToMatchImage(pv, hipsCsys);
+            dispatchChangeCenterOfProjection({plotId:id, centerProjPt:wpCenter, doWcsImageMatching:false,
+                ...(isFinite(roll) ? {roll, lockPoles:false} : {}) });
         }
         const hipsPv= getPlotViewById(visRoot(), id);
         const hipsPlot= primePlot(hipsPv);
@@ -305,6 +308,41 @@ function matchHiPSToImage(pv, hipsPVidAry) {
             dispatchZoom({ plotId:id, userZoomType: UserZoomTypes.LEVEL, level});
         }
     });
+}
+
+const NORTH_UP_TOLERANCE= 2; // degrees, an image within this angle of north up is matched with the poles locked
+const MIN_UP_OFFSET_ARCSEC= 1; // getPositionAngle returns 0 for points closer than about 0.08", measure over more
+
+/**
+ * @param {PlotView} imagePv
+ * @param {CoordinateSys} csys
+ * @return {boolean} true if north in csys is within NORTH_UP_TOLERANCE of straight up at the center of the image view
+ */
+function isImageNorthUp(imagePv, csys) {
+    const pa= getHiPSRollToMatchImage(imagePv, csys);
+    if (!isFinite(pa)) return false;
+    return Math.min(pa, 360-pa) <= NORTH_UP_TOLERANCE;
+}
+
+/**
+ * Find the HiPS roll that makes the HiPS screen-up direction the same as the image's screen-up direction,
+ * at the center of the image view. The rotation and flip of the image view are included.
+ * @param {PlotView} imagePv
+ * @param {CoordinateSys} hipsCsys - the coordinate system of the HiPS
+ * @return {number|undefined} roll in degrees, the position angle in hipsCsys of the image's screen-up direction
+ */
+function getHiPSRollToMatchImage(imagePv, hipsCsys) {
+    const plot= primePlot(imagePv);
+    const {width,height}= imagePv?.viewDim ?? {};
+    if (!plot || !hipsCsys || !width || !height) return undefined;
+    const cc= CysConverter.make(plot);
+    // the up point is at least 10 screen pixels and at least MIN_UP_OFFSET_ARCSEC from the center
+    const arcsecPerPix= getDevPixScaleDeg(plot)*3600;
+    const offset= arcsecPerPix>0 ? Math.max(10, MIN_UP_OFFSET_ARCSEC/arcsecPerPix) : 10;
+    const center= cc.getWorldCoords(makeDevicePt(width/2, height/2), hipsCsys);
+    const up= cc.getWorldCoords(makeDevicePt(width/2, height/2-offset), hipsCsys);
+    if (!center || !up) return undefined;
+    return getPositionAngle(center.x, center.y, up.x, up.y);
 }
 
 function getCornersAttribute(pv) {

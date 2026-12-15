@@ -180,6 +180,7 @@ export function createPlotViewContextData(req=undefined, pvOptions={}) {
         cubeCnt: 0,     // this is updated when plots are added
         hduPlotStartIndexes: [0], // this is updated when plots are added
         markOutOfMemory: false,
+        hipsLockPoles: pvOptions.hipsLockPoles ?? true, // HiPS: keep north up or down when dragging, false for free rotation
     };
 
     const {hipsImageConversion:hi}= pvOptions;

@@ -340,11 +340,39 @@ function fwdHiPSProjection(aProj, x, y, header) {
     const pY = (yFlip - heightHalf) / (heightHalf + yshift);
 
 	try {
-        const pt = new AladinProjection(aProj, header.crval1, header.crval2).unproject(pX, pY);
+        const pt = new AladinProjection(aProj, header.crval1, header.crval2, header.hipsRoll).unproject(pX, pY);
         return pt ? makeProjectionPt(pt.ra, pt.dec) : undefined;
     } catch (e) {
         return undefined;
     }
+}
+
+/**
+ * Round a HiPS view roll to north up (0) or north down (180), whichever is closer
+ * @param {number} roll - degrees
+ * @return {number} 0 or 180
+ */
+export function snapHiPSRoll(roll= 0) {
+	const r= ((roll % 360) + 360) % 360;
+	return (r>90 && r<270) ? 180 : 0;
+}
+
+/**
+ * Determine the roll to use when the center of a HiPS projection moves to a new point so the orientation
+ * stays continuous.  When snapping, the roll is always 0 (north up) or 180 (north down), it flips when the
+ * move passes over a pole.
+ * @param {Object} header - current HiPS projection header
+ * @param {number} lon - new center longitude
+ * @param {number} lat - new center latitude
+ * @param {boolean} [snap]
+ * @return {number} roll in degrees
+ */
+export function findHiPSRollForNewCenter(header, lon, lat, snap= true) {
+	const currentRoll= header.hipsRoll || 0;
+	const pa= new AladinProjection(AladinProjection.PROJ_SIN, header.crval1, header.crval2, currentRoll)
+		.upPositionAngleAt(lon,lat);
+	if (pa===undefined) return currentRoll;
+	return snap ? snapHiPSRoll(pa) : pa;
 }
 
 function revHiPSProjection(aProj, ra, dec,  header) {
@@ -353,7 +381,7 @@ function revHiPSProjection(aProj, ra, dec,  header) {
 	const height= header.crpix2*2;
 	const yshift= 20;
 
-	const pt= new AladinProjection(aProj, header.crval1, header.crval2).project(ra,dec);
+	const pt= new AladinProjection(aProj, header.crval1, header.crval2, header.hipsRoll).project(ra,dec);
 	if (!pt) return undefined;
 	const {x, y}= pt;
 
@@ -369,9 +397,10 @@ function revHiPSProjection(aProj, ra, dec,  header) {
  * @param lon
  * @param lat
  * @param {boolean} fullSky
+ * @param {number} [roll] rotation of the view in degrees, the position angle of screen-up at the center (0: north up, 180: north down)
  * @return {Projection}
  */
-export function makeHiPSProjection(coordinateSys, lon = 0, lat = 0, fullSky = false) {
+export function makeHiPSProjection(coordinateSys, lon = 0, lat = 0, fullSky = false, roll= 0) {
 	const header = {
 		cdelt1: 180 / HIPS_DATA_WIDTH,
 		cdelt2: 180 / HIPS_DATA_HEIGHT,
@@ -379,7 +408,8 @@ export function makeHiPSProjection(coordinateSys, lon = 0, lat = 0, fullSky = fa
 		crpix1: HIPS_DATA_WIDTH * .5,
 		crpix2: HIPS_DATA_HEIGHT * .5,
 		crval1: lon,
-		crval2: lat
+		crval2: lat,
+		hipsRoll: roll || 0,
 	};
 	return makeProjection({header, coorindateSys: coordinateSys.toString()});
 }

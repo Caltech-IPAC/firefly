@@ -412,16 +412,22 @@ export function getCornerForPix(norder, npix, coordsys, healpixCache, corners, b
  * @param topOrder
  * @param coordsys
  * @param isAllSky
+ * @param {number} [maxSideLevel] if defined, the most levels of points to insert between the corners,
+ *                 0 returns only the 4 corners. Used to limit the points for tiles that are small on the screen.
  * @returns {*}
  */
-export function getMocSidePointsNuniq(norder, npix, topOrder, coordsys, isAllSky) {
+export function getMocSidePointsNuniq(norder, npix, topOrder, coordsys, isAllSky, maxSideLevel= undefined) {
     const sPoints = getSidePointsNorder(norder, npix);
 
     if (!sPoints) return null;
     const healpixCache = getHealpixCornerTool();
     const newSidePoints = sPoints.slice();
     const crtSidePointsOrder = Math.log2((newSidePoints.length / 4));
-    const  dUp = isAllSky ? Math.min((topOrder - norder), 8) : Math.floor((topOrder - norder +1)/2);
+    let  dUp = isAllSky ? Math.min((topOrder - norder), 8) : Math.floor((topOrder - norder +1)/2);
+    if (maxSideLevel!==undefined && dUp > maxSideLevel) {
+        dUp= maxSideLevel;
+        if (dUp===0) return getCornersFromSidePoints(newSidePoints);   // the 4 corners
+    }
 
     if (crtSidePointsOrder === dUp) {
         return newSidePoints;
@@ -466,6 +472,86 @@ export function getMocSidePointsNuniq(norder, npix, topOrder, coordsys, isAllSky
             return newPoints;
         }
     }
+}
+
+// HEALPix neighbors in the NESTED scheme, from healpix_base.cc (nb_facearray, nb_swaparray),
+// indexed by 4 + dx + 3*dy for a step of dx, dy out of the base face
+const NB_FACEARRAY= [
+    [ 8, 9,10,11,-1,-1,-1,-1,10,11, 8, 9],
+    [ 5, 6, 7, 4, 8, 9,10,11, 9,10,11, 8],
+    [-1,-1,-1,-1, 5, 6, 7, 4,-1,-1,-1,-1],
+    [ 4, 5, 6, 7,11, 8, 9,10,11, 8, 9,10],
+    [ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9,10,11],
+    [ 1, 2, 3, 0, 0, 1, 2, 3, 5, 6, 7, 4],
+    [-1,-1,-1,-1, 7, 4, 5, 6,-1,-1,-1,-1],
+    [ 3, 0, 1, 2, 3, 0, 1, 2, 4, 5, 6, 7],
+    [ 2, 3, 0, 1,-1,-1,-1,-1, 0, 1, 2, 3]];
+const NB_SWAPARRAY= [[0,0,3],[0,0,6],[0,0,0],[0,0,5],[0,0,0],[5,0,0],[0,0,0],[6,0,0],[3,0,0]];
+const SIDE_DX= [1,0,-1,0];
+const SIDE_DY= [0,1,0,-1];
+
+/**
+ * Split a NESTED pixel into its base face and (x,y) in the face. Uses arithmetic, not bit operations, so it works
+ * for any order with npix below 2**53 (order 24).
+ * @param {number} order
+ * @param {number} npix
+ * @return {{face:number, x:number, y:number}}
+ */
+export function nestToXyf(order, npix) {
+    const npface= 4**order;
+    const face= Math.floor(npix/npface);
+    let p= npix - face*npface;
+    let x= 0, y= 0, bit= 1;
+    for(let i= 0; i<order; i++) {
+        const d= p % 4;
+        p= Math.floor(p/4);
+        if (d & 1) x+= bit;
+        if (d & 2) y+= bit;
+        bit*= 2;
+    }
+    return {face, x, y};
+}
+
+/**
+ * The inverse of nestToXyf
+ * @param {number} order
+ * @param {number} face
+ * @param {number} x
+ * @param {number} y
+ * @return {number} npix
+ */
+export function xyfToNest(order, face, x, y) {
+    let p= 0, mul= 1;
+    for(let i= 0; i<order; i++) {
+        p+= ((x % 2) + 2*(y % 2)) * mul;
+        mul*= 4;
+        x= Math.floor(x/2);
+        y= Math.floor(y/2);
+    }
+    return face * 4**order + p;
+}
+
+/**
+ * The tile of the same order across one side of a tile.
+ * @param {number} order
+ * @param {number} npix
+ * @param {number} side - in the base face's (x,y): 0: x+1, 1: y+1, 2: x-1, 3: y-1
+ * @return {number} npix of the neighbor
+ */
+export function getSideNeighbor(order, npix, side) {
+    const nside= 2**order;
+    const xyf= nestToXyf(order, npix);
+    let x= xyf.x + SIDE_DX[side];
+    let y= xyf.y + SIDE_DY[side];
+    let nbnum= 4;
+    if (x<0) { x+= nside; nbnum-= 1; } else if (x>=nside) { x-= nside; nbnum+= 1; }
+    if (y<0) { y+= nside; nbnum-= 3; } else if (y>=nside) { y-= nside; nbnum+= 3; }
+    if (nbnum===4) return xyfToNest(order, xyf.face, x, y);
+    const bits= NB_SWAPARRAY[nbnum][xyf.face>>2];
+    if (bits & 1) x= nside - x - 1;
+    if (bits & 2) y= nside - y - 1;
+    if (bits & 4) [x, y]= [y, x];
+    return xyfToNest(order, NB_FACEARRAY[nbnum][xyf.face], x, y);
 }
 
 export function isTileVisibleByPosition(wpCorners, cc) {

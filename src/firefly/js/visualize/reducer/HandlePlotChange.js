@@ -23,7 +23,8 @@ import {
     DEFAULT_BLANK_HIPS_TITLE, changeHiPSProjectionCenterAndType, changeHiPSProjectionCenter
 } from '../WebPlot.js';
 import {PlotAttribute} from '../PlotAttribute.js';
-import {replaceHiPSProjection} from '../HiPSUtil.js';
+import {convertHiPSRoll, replaceHiPSProjection} from '../HiPSUtil.js';
+import {findHiPSRollForNewCenter, snapHiPSRoll} from '../projection/Projection.js';
 import {updateSet} from '../../util/WebUtil.js';
 import {CCUtil, CysConverter} from '../CsysConverter.js';
 import {convertCelestial} from '../VisUtil';
@@ -315,18 +316,39 @@ function updateDisplayData(state, action) {
  * @return {VisRoot}
  */
 function processProjectionChange(state,action) {
-    const {plotId,centerProjPt,fullSky= undefined, doWcsImageMatching=true}= action.payload;
+    const {plotId,centerProjPt,fullSky= undefined, roll= undefined, lockPoles= undefined, doWcsImageMatching=true}= action.payload;
 
     const {plotViewAry,wcsMatchType}= state;
-    const newPlotViewAry= applyToOnePvOrAll(state.positionLock, plotViewAry, plotId, false,
+    let newPlotViewAry= applyToOnePvOrAll(state.positionLock, plotViewAry, plotId, false,
          (pv)=> {
              const plot= primePlot(pv);
-             if (plot) pv= replacePrimaryPlot(pv, changeHiPSProjectionCenterAndType(plot,centerProjPt,fullSky));
+             let rollToUse= roll;
+             if (!isUndefined(roll) && centerProjPt && pv.plotId!==plotId && isHiPS(plot)) {
+                 // the roll is measured from the north of the plot that was moved, a position locked plot can use
+                 // a different coordinate system or have a different rotation, so find its own roll for the new center
+                 const cWp= convertCelestial(centerProjPt, plot.projection.coordSys);
+                 const lockPolesForPv= pv.plotViewCtx.hipsLockPoles ?? true;
+                 if (cWp) rollToUse= findHiPSRollForNewCenter(plot.projection.header, cWp.x, cWp.y, lockPolesForPv);
+             }
+             if (!isUndefined(lockPoles)) {
+                 pv= {...pv, plotViewCtx:{...pv.plotViewCtx, hipsLockPoles:lockPoles}};
+                 if (lockPoles && isUndefined(roll) && isHiPS(plot)) rollToUse= snapHiPSRoll(plot.projection.header.hipsRoll);
+             }
+             if (plot) pv= replacePrimaryPlot(pv, changeHiPSProjectionCenterAndType(plot,centerProjPt,fullSky,rollToUse));
              return pv;
          } );
+    if (!newPlotViewAry) return state; // plotId not found
     const matchingByWcs= wcsMatchType===WcsMatchType.Standard || wcsMatchType===WcsMatchType.Target;
     let newState= {...state, plotViewAry :newPlotViewAry};
     if (matchingByWcs && centerProjPt && doWcsImageMatching)  {
+        // moving a HiPS can turn it (a locked pole keeps north up, a free move can change the roll), turn the
+        // matched images with it, as matching after a zoom does
+        const hipsPv= getPlotViewById(newPlotViewAry, plotId);
+        if (isHiPS(primePlot(hipsPv))) {
+            newPlotViewAry= newPlotViewAry.map( (aPv) =>
+                isImage(primePlot(aPv)) ? rotateImageToMatchHiPS(aPv, hipsPv) : aPv);
+            newState= {...newState, plotViewAry :newPlotViewAry};
+        }
         const imagePv= newPlotViewAry.find( (aPv) => isImage(primePlot(aPv)));
         if (imagePv) {
             const finalPvAry= recenterUsingWcsMatch(newState,imagePv,centerProjPt, false,true);
@@ -343,7 +365,8 @@ function processProjectionChange(state,action) {
  * @return {VisRoot}
  */
 function changeHiPS(state,action) {
-    const {plotId,hipsProperties, coordSys, hipsUrlRoot, cubeIdx, applyToGroup, blank= false, blankColor}= action.payload;
+    const {plotId,hipsProperties, coordSys, hipsUrlRoot, cubeIdx, applyToGroup, blank= false, blankColor,
+        keepRoll= false}= action.payload;
     let {centerProjPt}= action.payload;
     let {plotViewAry}= state;
     const {positionLock}= state;
@@ -395,7 +418,7 @@ function changeHiPS(state,action) {
     plotViewAry= replacePlotView(plotViewAry,pv);
 
     if (coordSys) {
-        plotViewAry= changeHipsCoordinateSys(plotViewAry, pv, coordSys, applyToGroup && positionLock);
+        plotViewAry= changeHipsCoordinateSys(plotViewAry, pv, coordSys, applyToGroup && positionLock, keepRoll);
         if (!centerProjPt) centerProjPt= convertCelestial(getCenterOfProjection(originalPlot), coordSys);
     }
 
@@ -407,9 +430,32 @@ function changeHiPS(state,action) {
             });
     }
 
+    if (hipsProperties) {
+        // survey change: the steps above build new projections that are north up, put back the rotation of the view
+        plotViewAry= plotViewAry.map( (aPv) => aPv.plotId!==plotId ? aPv :
+            replacePrimaryPlot(aPv, keepHiPSOrientation(aPv, originalPlot, primePlot(aPv))));
+    }
+
     return {...state, plotViewAry};
 }
 
+
+/**
+ * When the survey changes, keep the rotation of the view. With the poles locked the roll stays the same
+ * (north stays up or down), otherwise it is converted to the new survey's coordinate system so the sky keeps
+ * the same orientation on the screen.
+ * @param {PlotView} pv
+ * @param {WebPlot} oldPlot - the plot before the survey change
+ * @param {WebPlot} newPlot - the plot with the new survey's projection
+ * @return {WebPlot}
+ */
+function keepHiPSOrientation(pv, oldPlot, newPlot) {
+    const oldRoll= oldPlot.projection.header.hipsRoll ?? 0;
+    const lockPoles= pv.plotViewCtx.hipsLockPoles ?? true;
+    const roll= lockPoles ? oldRoll :
+        convertHiPSRoll(oldRoll, getCenterOfProjection(oldPlot), newPlot.projection.coordSys);
+    return roll ? changeHiPSProjectionCenterAndType(newPlot, undefined, undefined, roll) : newPlot;
+}
 
 /**
  *
@@ -417,13 +463,17 @@ function changeHiPS(state,action) {
  * @param {PlotView|undefined} pv
  * @param {CoordinateSys} coordSys
  * @param {boolean} applyToGroup
+ * @param {boolean} [keepRoll] if true keep the orientation of each view (a HiPS already in coordSys is not changed),
+ *                  if false the new projection is north up, which the orientation menu relies on
  * @return {Array<PlotView>}
  */
-function changeHipsCoordinateSys(plotViewAry, pv, coordSys, applyToGroup) {
+function changeHipsCoordinateSys(plotViewAry, pv, coordSys, applyToGroup, keepRoll= false) {
     return applyToOnePvOrAll(applyToGroup, plotViewAry, pv?.plotId, false,
         (pv) => {
-            let plot= primePlot(pv);
-            plot= replaceHiPSProjection(plot, coordSys, getCenterOfProjection(plot) );
+            const oldPlot= primePlot(pv);
+            if (keepRoll && oldPlot.imageCoordSys===coordSys) return pv;
+            let plot= replaceHiPSProjection(oldPlot, coordSys, getCenterOfProjection(oldPlot) );
+            if (keepRoll) plot= keepHiPSOrientation(pv, oldPlot, plot);
             return replacePrimaryPlot(pv, plot);
         });
 }
@@ -444,6 +494,24 @@ function processScroll(state,action) {
 function rotatePv(pv, targetAngle, rotateNorthLock) {
     pv= {...pv, rotation:targetAngle, plotViewCtx:{...pv.plotViewCtx, rotateNorthLock}};
     return updateTransform(pv);
+}
+
+/**
+ * Turn a WCS matched image so north points the same way as in the HiPS at the HiPS center of projection.
+ * This does not use rotatePvToMatch: its isRotationMatching test measures north at the center of the image,
+ * which near a pole can point differently than at the HiPS center where the matched image is centered.
+ * @param {PlotView} pv - image plot view
+ * @param {PlotView} hipsPv
+ * @return {PlotView}
+ */
+function rotateImageToMatchHiPS(pv, hipsPv) {
+    const plot= primePlot(pv);
+    if (!plot) return pv;
+    const angle= getMatchingRotationAngle(hipsPv,pv);
+    const rotation= isEastDisplayedLeft(pv,plot) ? 360-angle : angle; // same conversion as RotateType.ANGLE
+    const diff= Math.abs((((rotation - pv.rotation) % 360) + 540) % 360 - 180);
+    if (diff < .01) return pv;
+    return updateTransform({...pv, rotation, plotViewCtx: {...pv.plotViewCtx, rotateNorthLock:false}});
 }
 
 function rotatePvToMatch(pv, masterPv, rotateNorthLock) {
@@ -696,7 +764,7 @@ function recenterPv(centerPt,  centerOnImage, updateFixedTarget= false) {
             if (centerPt) cp= CCUtil.getWorldCoords(plot,centerPt);
             if (!cp) cp= plot.attributes[PlotAttribute.FIXED_TARGET];
             if (!cp) cp= makeWorldPt(0,0,plot.imageCoordSys);
-            const newPlot= changeHiPSProjectionCenter(plot,cp);
+            const newPlot= changeHiPSProjectionCenterAndType(plot,cp, undefined, 0); // a recenter puts north up
             if (updateFixedTarget || centerPt?.type===Point.W_PT) {
                 newPlot.attributes= {...newPlot.attributes, [PlotAttribute.FIXED_TARGET]:centerPt};
             }
@@ -733,7 +801,8 @@ function changePositionLocking(state,action) {
     if (positionLock && plotId && isHiPS(primePlot(state,plotId))) {
         const pv= getPlotViewById(state, plotId);
         const plot= primePlot(pv);
-        const plotViewAry= changeHipsCoordinateSys(state.plotViewAry, pv,plot.imageCoordSys,true );
+        // the locked HiPS views use this plot's coordinate system, each keeps its orientation
+        const plotViewAry= changeHipsCoordinateSys(state.plotViewAry, pv,plot.imageCoordSys,true, true);
         state= {...state, plotViewAry};
         state= processProjectionChange(state, {...action, payload:{plotId, centerProjPt:getCenterOfProjection(plot) }});
     }

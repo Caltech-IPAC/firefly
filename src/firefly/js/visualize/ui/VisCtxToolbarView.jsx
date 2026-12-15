@@ -90,20 +90,31 @@ function changeAutoConvert(pv, auto) {
 }
 
 function HipsOptionsDropdown({pv}) {
+    const lockPoles= pv.plotViewCtx.hipsLockPoles ?? true;
     const AITOFF_TEXT= 'Aitoff';
     const SPHER_TEXT= 'Spherical';
     const plot= primePlot(pv);
     if (!plot) return undefined;
     const {plotId}= plot;
-    const csysText= plot.imageCoordSys===CoordinateSys.GALACTIC
-        ? 'Gal'
-        : plot.imageCoordSys===CoordinateSys.EQ_J2000
-            ? 'Equ' : 'Ecl';
+    const csysText= !lockPoles
+        ? 'Free'
+        : plot.imageCoordSys===CoordinateSys.GALACTIC
+            ? 'Gal'
+            : plot.imageCoordSys===CoordinateSys.EQ_J2000
+                ? 'Equ' : 'Ecl';
+    // const rotType= lockPoles ? 'Constr.' : 'Free';
     const projText= isHiPSAitoff(plot) ? AITOFF_TEXT : SPHER_TEXT;
     const text= `${csysText} / ${projText}`;
 
     const centerAndChangeCsys=(coordSys) => dispatchChangeHiPS({
         plotId, coordSys, centerProjPt:makeWorldPt(0, 0, coordSys)});
+
+    // an orientation is only shown as selected when the poles are locked, choosing one locks the poles
+    const isOrientation= (coordSys) => lockPoles && plot.imageCoordSys===coordSys;
+    const changeOrientation= (coordSys) => {
+        dispatchChangeHiPS( {plotId, coordSys});
+        if (!lockPoles) dispatchChangeCenterOfProjection({plotId, lockPoles: true});
+    };
 
     const dropDown= (
         <SingleColumnMenu sx={ (theme) => ({
@@ -111,32 +122,28 @@ function HipsOptionsDropdown({pv}) {
         })}>
             {isHiPS(plot) &&
                 <>
-                    <Tooltip title='Choose the orientation of the HiPS all-sky image'>
-                        <Typography sx={{whiteSpace:'nowrap'}}>Orientation</Typography>
+                    <Tooltip title='Choose which coordinate system’s poles to rotate around, or choose Free rotation to turn the sky in any direction, like a ball.'>
+                        <Typography sx={{whiteSpace:'nowrap'}}>Sky Rotation</Typography>
                     </Tooltip>
-                    <ToolbarButton text='Galactic' tip='Use Galactic coordinate system' key={'gal'}
+                    <ToolbarButton text='Galactic' tip='Use Galactic coordinate system, constrain rotation around poles' key={'gal'}
                                    hasCheckBox={true}
-                                   checkBoxOn={plot.imageCoordSys===CoordinateSys.GALACTIC}
-                                   onClick={()=>dispatchChangeHiPS( {plotId,  coordSys: CoordinateSys.GALACTIC})}/>
-                    <ToolbarButton text='Equatorial J2000' tip='Use Equatorial J2000 coordinate system' key={'eqj'}
+                                   checkBoxOn={isOrientation(CoordinateSys.GALACTIC)}
+                                   onClick={()=>changeOrientation(CoordinateSys.GALACTIC)}/>
+                    <ToolbarButton text='Equatorial J2000' tip='Use Equatorial J2000 coordinate system, constrain rotation around poles' key={'eqj'}
                                    hasCheckBox={true}
-                                   checkBoxOn={plot.imageCoordSys===CoordinateSys.EQ_J2000}
-                                   onClick={()=>dispatchChangeHiPS( {plotId,  coordSys: CoordinateSys.EQ_J2000})}/>
-                    <ToolbarButton text='Ecliptic J2000' tip='Use Ecliptic J2000 coordinate system' key={'ecliptic'}
+                                   checkBoxOn={isOrientation(CoordinateSys.EQ_J2000)}
+                                   onClick={()=>changeOrientation(CoordinateSys.EQ_J2000)}/>
+                    <ToolbarButton text='Ecliptic J2000' tip='Use Ecliptic J2000 coordinate system, constrain rotation around poles' key={'ecliptic'}
                                    hasCheckBox={true}
-                                   checkBoxOn={plot.imageCoordSys===CoordinateSys.ECL_J2000}
-                                   onClick={()=>dispatchChangeHiPS( {plotId,  coordSys: CoordinateSys.ECL_J2000})}/>
-                    <DropDownVerticalSeparator useLine={true}/>
-                    <ToolbarButton text='Center Galactic' tip='Align HiPS to Galactic 0,0'
-                                   sx={{button:{px:0}}}
-                                   onClick={() => centerAndChangeCsys(CoordinateSys.GALACTIC) } />
-                    <ToolbarButton text='Center Equatorial' tip='Align HiPS to Equatorial J2000 0,0'
-                                   sx={{button:{px:0}}}
-                                   onClick={() => centerAndChangeCsys(CoordinateSys.EQ_J2000) } />
-                    <ToolbarButton text='Center Ecliptic ' tip='Align HiPS to Ecliptic J2000 0,0'
-                                   sx={{button:{px:0}}}
-                                   onClick={() => centerAndChangeCsys(CoordinateSys.ECL_J2000) } />
-                    <DropDownVerticalSeparator useLine={true}/>
+                                   checkBoxOn={isOrientation(CoordinateSys.ECL_J2000)}
+                                   onClick={()=>changeOrientation(CoordinateSys.ECL_J2000)}/>
+                    <ToolbarButton key='Free rotation' {...{
+                        hasCheckBox: true,
+                        checkBoxOn: !lockPoles,
+                        text: 'Free rotation',
+                        tip: 'Drag in any direction',
+                        onClick: () => dispatchChangeCenterOfProjection({plotId: pv.plotId, lockPoles: false})
+                    }}/>
                     <Tooltip title='Choose the projection for the all-sky HiPS image'>
                         <Typography>Projection</Typography>
                     </Tooltip>
@@ -154,6 +161,17 @@ function HipsOptionsDropdown({pv}) {
                         tip: 'All-sky multi-resolution image with Aitoff projection, up to 360 degrees',
                         onClick: () => dispatchChangeCenterOfProjection({plotId: pv.plotId, fullSky: true})
                     }}/>
+
+                    <DropDownVerticalSeparator useLine={true}/>
+                    <ToolbarButton text='Center Galactic' tip='Align HiPS to Galactic 0,0'
+                                   sx={{button:{px:0}}}
+                                   onClick={() => centerAndChangeCsys(CoordinateSys.GALACTIC) } />
+                    <ToolbarButton text='Center Equatorial' tip='Align HiPS to Equatorial J2000 0,0'
+                                   sx={{button:{px:0}}}
+                                   onClick={() => centerAndChangeCsys(CoordinateSys.EQ_J2000) } />
+                    <ToolbarButton text='Center Ecliptic ' tip='Align HiPS to Ecliptic J2000 0,0'
+                                   sx={{button:{px:0}}}
+                                   onClick={() => centerAndChangeCsys(CoordinateSys.ECL_J2000) } />
                 </>
             }
         </SingleColumnMenu>
@@ -179,7 +197,7 @@ function HiPSDataSelect({pv}) {
     const autoTipStart= 'Auto-transition between FITS and HiPS depending on zoom:';
     const canConvertHF= canConvertBetweenHipsAndFits(pv);
     const {autoConvertOnZoom:auto=false}= pv.plotViewCtx.hipsImageConversion ?? {};
-    // const text= canConvertHF ? 'Coverage Options' : `${csysText} / ${projText}`;
+    // const text= canConvertHF ? 'Coverage Options' : \`${csysText} / ${projText}\`;
 
     const dropDown= (
         <SingleColumnMenu sx={ (theme) => ({

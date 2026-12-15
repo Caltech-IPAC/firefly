@@ -1,5 +1,5 @@
 import {
-    API_HIPS_CONSTANTS, getAllVisibleHiPSCells, getCatalogNorderlevel, getCornersForCell, getHealpixCellAtNorder,
+    API_HIPS_CONSTANTS, convertHiPSRoll, getAllVisibleHiPSCells, getCatalogNorderlevel, getCornersForCell, getHealpixCellAtNorder,
     getHealpixCornerTool, getHealpixPixelAtNorder, getHiPSFitsTileLocation, getHiPSNorderlevel,
     getHipsPixelCutRangeValues, getHiPSTileExt,
     getMaxDisplayableHiPSGridLevel, getPlotTilePixelAngSize, getProGradeTilePixels, getPropertyItem,
@@ -9,6 +9,7 @@ import {
 } from '../HiPSUtil.js';
 import CoordinateSys from '../CoordSys.js';
 import {makeWorldPt} from '../Point.js';
+import {makeHiPSProjection} from '../projection/Projection.js';
 import {ABSOLUTE, STRETCH_ASINH, STRETCH_LINEAR, STRETCH_LOG, STRETCH_SQRT, ZSCALE} from '../RangeValues.js';
 import {convertCelestial} from '../VisUtil.js';
 import * as WebPlot from '../WebPlot.js';
@@ -641,6 +642,95 @@ describe('Test HiPSUtil.getHipsPixelCutRangeValues()', () => {
             const rv= getHipsPixelCutRangeValues({hipsProperties: {hips_pixel_cut: pixelCut, hips_pixel_function: 'sqrt'}});
             expect(rv.lowerWhich).toBe(ZSCALE);
             expect(rv.algorithm).toBe(STRETCH_ASINH);
+        });
+    });
+});
+
+describe('Test HiPSUtil.convertHiPSRoll()', () => {
+
+    const EQ= CoordinateSys.EQ_J2000;
+    const GAL= CoordinateSys.GALACTIC;
+    const ECL= CoordinateSys.ECL_J2000;
+
+    // centers: a general point, the far south, the galactic center, the galactic north pole, near and at the equatorial north pole
+    const centers= [[10,20], [150,-60], [266.4,-28.94], [192.86,27.13], [0,89.9999], [0,90]];
+    const rolls= [0, 40, 180, 300];
+
+    const sameAngle= (a, b) => {
+        const d= Math.abs(((a-b) % 360 + 360) % 360);
+        return Math.min(d, 360-d);
+    };
+
+    /**
+     * the direction, in image coordinates, from the center of a HiPS projection to a point
+     * @param {Projection} projection
+     * @param {WorldPt} wp - in the coordinate system of the projection
+     * @return {Array.<number>} unit vector
+     */
+    const directionTo= (projection, wp) => {
+        const c= projection.getImageCoords(projection.header.crval1, projection.header.crval2);
+        const p= projection.getImageCoords(wp.x, wp.y);
+        const len= Math.hypot(p.x-c.x, p.y-c.y);
+        return [(p.x-c.x)/len, (p.y-c.y)/len];
+    };
+
+    /**
+     * a point dist degrees from wp in the direction bearing (degrees east of north)
+     * @param {WorldPt} wp
+     * @param {number} bearing
+     * @param {number} dist
+     * @return {WorldPt}
+     */
+    const offsetPoint= (wp, bearing, dist) => {
+        const r= Math.PI/180;
+        const [lat1, lon1, b, d]= [wp.y*r, wp.x*r, bearing*r, dist*r];
+        const lat2= Math.asin(Math.sin(lat1)*Math.cos(d) + Math.cos(lat1)*Math.sin(d)*Math.cos(b));
+        const lon2= lon1 + Math.atan2(Math.sin(b)*Math.sin(d)*Math.cos(lat1), Math.cos(d)-Math.sin(lat1)*Math.sin(lat2));
+        return makeWorldPt(lon2/r, lat2/r, wp.cSys);
+    };
+
+    test('returns the roll unchanged when the coordinate system does not change', () => {
+        expect(convertHiPSRoll(40, makeWorldPt(10, 20, EQ), EQ)).toBe(40);
+        expect(convertHiPSRoll(0, makeWorldPt(10, 20, GAL), GAL)).toBe(0);
+    });
+
+    test('returns the roll unchanged without a point or a coordinate system', () => {
+        expect(convertHiPSRoll(40, undefined, GAL)).toBe(40);
+        expect(convertHiPSRoll(40, makeWorldPt(10, 20, EQ), undefined)).toBe(40);
+    });
+
+    test('the result is in the range 0 to 360 and converting back gives the original roll', () => {
+        // exactly at a pole the roll depends on the arbitrary center longitude, so the pole does not round trip
+        centers.filter( ([,lat]) => lat!==90).forEach( ([lon,lat]) => {
+            rolls.forEach( (roll) => {
+                [GAL, ECL].forEach( (csys) => {
+                    const wp= makeWorldPt(lon, lat, EQ);
+                    const converted= convertHiPSRoll(roll, wp, csys);
+                    expect(converted).toBeGreaterThanOrEqual(0);
+                    expect(converted).toBeLessThan(360);
+                    const back= convertHiPSRoll(converted, convertCelestial(wp, csys), EQ);
+                    expect(sameAngle(back, roll)).toBeLessThan(1e-3);
+                });
+            });
+        });
+    });
+
+    test('the converted roll shows the sky with the same orientation', () => {
+        centers.forEach( ([lon,lat]) => {
+            rolls.forEach( (roll) => {
+                const eqCenter= makeWorldPt(lon, lat, EQ);
+                const galCenter= convertCelestial(eqCenter, GAL);
+                const eqProjection= makeHiPSProjection(EQ, eqCenter.x, eqCenter.y, false, roll);
+                const galProjection= makeHiPSProjection(GAL, galCenter.x, galCenter.y, false,
+                    convertHiPSRoll(roll, eqCenter, GAL));
+                // points 1 degree from the center, in two directions, must be in the same direction in both views
+                [offsetPoint(eqCenter, 90, 1), offsetPoint(eqCenter, 180, 1)]
+                    .forEach( (eqPt) => {
+                        const [ex,ey]= directionTo(eqProjection, eqPt);
+                        const [gx,gy]= directionTo(galProjection, convertCelestial(eqPt, GAL));
+                        expect(Math.hypot(ex-gx, ey-gy)).toBeLessThan(1e-4);
+                    });
+            });
         });
     });
 });

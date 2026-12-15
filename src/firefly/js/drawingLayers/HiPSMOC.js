@@ -8,7 +8,7 @@ import DrawLayer, {DataTypes, ColorChangeType}  from '../visualize/draw/DrawLaye
 import {makeFactoryDef} from '../visualize/draw/DrawLayerFactory.js';
 import {primePlot, getDrawLayerById, getPlotViewIdListInOverlayGroup, getFoV} from '../visualize/PlotViewUtil.js';
 import {dispatchModifyCustomField, dispatchUpdateDrawLayer} from '../visualize/DrawLayerDispatch';
-import MocObj, {createDrawObjsInMoc, setMocDisplayOrder, MocGroup} from '../visualize/draw/MocObj.js';
+import MocObj, {createDrawObjsInMoc, createOutlineDrawObjInMoc, setMocDisplayOrder, MocGroup} from '../visualize/draw/MocObj.js';
 import {getUIComponent} from './HiPSMOCUI.jsx';
 import {
     ANY_REPLOT, ATTACH_LAYER_TO_PLOT, CHANGE_CENTER_OF_PROJECTION, CHANGE_DRAWING_DEF, CHANGE_VISIBILITY,
@@ -428,6 +428,10 @@ function updateMocData(inDrawLayer, plotId) {
              setMocDisplayOrder(updateStatus.newMocObj);
              updateStatus.totalTiles = get(updateStatus.newMocObj, ['allCells'], []).length;
          }
+     } else if (style===Style.DESTINATION_OUTLINE) {  // outline style: one outline of the combined tiles
+         const outlineObj= createOutlineDrawObjInMoc(updateStatus.newMocObj, plot, dl.mocCsys, updateStatus.storedSidePoints);
+         updateStatus.processedTiles= outlineObj ? [outlineObj] : [];
+         completeAsyncUpdate(dl, updateStatusAry, plotId, LayerUpdateMethod.byTrueAry);
      } else {
          if (updateStatus.processedTiles.length < updateStatus.totalTiles || (updateStatus.totalTiles === 0)) {   // form drawObj
              const startIdx = updateStatus.processedTiles.length;
@@ -547,7 +551,8 @@ function asyncComputeDrawData(drawLayer, action) {
                 mocStyle?.[targetPlotId] ?? drawLayer.drawingDef?.style ?? Style.STANDARD,
                                     targetPlotId),
             drawLayer, targetPlotId);
-        mocRedraw(newDl,action);
+        // rebuild the draw data for the plot: the outline style makes one outline, the other styles make the tiles
+        mocRedraw(newDl,{...action, payload:{...action.payload, plotId:targetPlotId}});
     } else if (action.type === ANY_REPLOT) {
         mocRedraw(drawLayer,action);
     } else if (action.type === CHANGE_DRAWING_DEF) {
@@ -570,9 +575,9 @@ function mocRedraw(drawLayer,action) {
     const {plotId, plotIdAry} = action.payload;
     const {visiblePlotIdAry, updateStatusAry={}} = drawLayer;
 
-    const pIdAry= plotIdAry ?? action.type === CHANGE_CENTER_OF_PROJECTION
+    const pIdAry= plotIdAry ?? (action.type === CHANGE_CENTER_OF_PROJECTION
         ? getPlotViewIdListInOverlayGroup(visRoot(), plotId)
-        : plotId ? [plotId] : [];
+        : plotId ? [plotId] : []);
 
 
     pIdAry.forEach((pId) => {
