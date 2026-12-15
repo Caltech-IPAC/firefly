@@ -1,11 +1,11 @@
 import {Skeleton, Stack, Typography} from '@mui/joy';
-import React, {useContext, useEffect, useState} from 'react';
+import React, {useContext, useEffect, useMemo, useState} from 'react';
 import {FieldGroupCtx} from 'firefly/ui/FieldGroup';
 import {ConstraintContext} from 'firefly/ui/tap/Constraints';
 import {useFieldGroupRerender, useFieldGroupValue, useFieldGroupWatch} from 'firefly/ui/SimpleComponent';
 import {
-    DebugObsCore, getPanelPrefix, makeCollapsibleCheckHeader, makeFieldErrorList, makePanelStatusUpdater
-} from 'firefly/ui/tap/TableSearchHelpers';
+    DebugObsCore, getPanelPrefix, makeCollapsibleCheckHeader, makeFieldErrorList, makePanelConstraintResult,
+    useCheckHeaderPanel, usePanelConstraintFragment} from 'firefly/ui/tap/TableSearchHelpers';
 import {
     makeFullyQualifiedColumn, ADQL_LINE_LENGTH, getTableNameAlias, makeUploadSchema, tapHelpId
 } from 'firefly/ui/tap/TapUtil';
@@ -60,28 +60,28 @@ export function ObjectIDSearch({cols, capabilities, tableName, columnsModel, use
     const entryType=  useFieldGroupValue(ENTRY_TYPE)[0]();
     const objIdEntry=  useFieldGroupValue(OBJ_ID_ENTRY)[0]();
     const [working,setWorking]= useState(false);
-    const {setConstraintFragment, doingUpload:anotherComponentUpload}= useContext(ConstraintContext);
+    const {doingUpload:anotherComponentUpload}= useContext(ConstraintContext);
     const {canUpload=false}= capabilities ?? {};
     const [openMsg, setOpenMsg]= useState(TAB_COLUMNS_MSG);
-    const {setVal,getVal,makeFldObj}= useContext(FieldGroupCtx);
+    const {setVal,getVal}= useContext(FieldGroupCtx);
 
     const objIdEntryType = [
         {label: useSIAv2 ? siaEnterList : tapEnterList, value: ENTER},
         {label: useSIAv2 ? siaFromTable : tapFromTable, value: UPLOAD}
     ];
 
-    useFieldGroupRerender([...fldListAry, ...collapsibleCheckHeaderKeys]); // force rerender on any change
+    const fields= useFieldGroupRerender([...fldListAry, ...collapsibleCheckHeaderKeys]); // force rerender on any change
+    const {panelActive, isPanelActive, setPanelActive}= useCheckHeaderPanel(checkHeaderCtl);
 
     const uploadInfo= getUploadInfo() || undefined;
-    const [constraintResult, setConstraintResult] = useState({});
+    const selectInObjList= getSelectInObjList();
+    const useSelectIn= getUseSelectIn()==='use';
     const posOpenKey= 'objectID-column-selected-table';
-
-    const updatePanelStatus= makePanelStatusUpdater(checkHeaderCtl.isPanelActive(), useSIAv2? 'Observation ID' : 'Object ID');
 
     useFieldGroupWatch([UploadSingleColumn, OBJ_ID_ENTRY],
         ([uploadCol,objIdEntry],isInit) => {
             if (isInit) return;
-            if (uploadCol||objIdEntry) checkHeaderCtl.setPanelActive(true);
+            if (uploadCol||objIdEntry) setPanelActive(true);
         }
     );
 
@@ -92,7 +92,7 @@ export function ObjectIDSearch({cols, capabilities, tableName, columnsModel, use
 
     useEffect(() => {
         if (uploadInfo?.columns && savedFileName!==uploadInfo.fileName) {
-            checkHeaderCtl.setPanelActive(true);
+            setPanelActive(true);
             savedFileName= uploadInfo.fileName;
         }
     }, [uploadInfo]);
@@ -104,11 +104,7 @@ export function ObjectIDSearch({cols, capabilities, tableName, columnsModel, use
     }, [entryType,objIdEntry]);
 
     useEffect(() => {
-        let isActive = false;
-        if (useSIAv2) {
-            if (checkHeaderCtl.isPanelActive()) isActive = true;
-            return;
-        }
+        if (useSIAv2) return;
         const errMsg= 'Object ID searches require identifying a table column containing an Object ID.  Please provide a column name.';
         const prevObjectIDcol = getVal(ObjectIDColumn);
         const defaultObjectIDcol = getDefaultObjectIDval(cols);
@@ -122,21 +118,21 @@ export function ObjectIDSearch({cols, capabilities, tableName, columnsModel, use
         const objectIDcol = userPickedCol && cols.some((col) => col.name === userPickedCol) ? userPickedCol : defaultObjectIDcol;
         setAutoObjectIDCol(defaultObjectIDcol);
         setLastSetObjectIDCol(objectIDcol);
-        if (checkHeaderCtl.isPanelActive()) isActive = true;
+        const wasActive= isPanelActive();
         setVal(ObjectIDColumn, objectIDcol, {validator: getColValidator(cols, true, false, errMsg), valid: true});
-        if (!isActive) checkHeaderCtl.setPanelActive(false); //set PanelActive to false, if it was false before the setVal call above
+        if (!wasActive) setPanelActive(false); //set PanelActive to false, if it was false before the setVal call above
     }, [columnsModel]);
 
-    useEffect(() => {
-        const constraints= makeObjectIDConstraints(makeFldObj(fldListAry), uploadInfo, tableName, cols, canUpload,
-            getSelectInObjList(), getUseSelectIn()==='use', anotherComponentUpload,useSIAv2);
-        updatePanelStatus(constraints, constraintResult, setConstraintResult,useSIAv2);
-    });
+    const constraintResult= useMemo(() =>
+        makePanelConstraintResult({
+            panelActive, panelTitle: useSIAv2 ? 'Observation ID' : 'Object ID', useSIAv2,
+            constraints: makeObjectIDConstraints(fields, uploadInfo, tableName, cols, canUpload,
+                selectInObjList, useSelectIn, anotherComponentUpload, useSIAv2),
+        }),
+        [panelActive, fields, uploadInfo, tableName, cols, canUpload, selectInObjList, useSelectIn,
+            anotherComponentUpload, useSIAv2]);
 
-    useEffect(() => {
-        setConstraintFragment(panelPrefix, constraintResult);
-        return () => setConstraintFragment(panelPrefix, '');
-    }, [constraintResult]);
+    usePanelConstraintFragment(panelPrefix, constraintResult);
 
     return (
         <CollapsibleCheckHeader title={useSIAv2 ? siaPanelTitle : tapPanelTitle}
@@ -159,7 +155,7 @@ export function ObjectIDSearch({cols, capabilities, tableName, columnsModel, use
                     <UploadTableSelectorObjectID {...{uploadInfo,setUploadInfo, setSelectInObjList, getUseSelectIn, setWorking}}/>
                 }
                 {!useSIAv2 && <SingleCol {...{
-                    singleCol: getVal(ObjectIDColumn), cols,
+                    singleCol: fields[ObjectIDColumn]?.value, cols,
                     openKey: posOpenKey,
                     headerPostTitle: '(from the selected table on the right)',
                     openPreMessage:openMsg,

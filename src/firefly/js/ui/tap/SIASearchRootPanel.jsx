@@ -3,7 +3,7 @@
  */
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import {Box, Button, ChipDelete, FormHelperText, IconButton, Skeleton, Stack, Typography} from '@mui/joy';
-import React, {useContext, useEffect, useRef, useState} from 'react';
+import React, {useContext, useEffect, useMemo, useRef, useState} from 'react';
 import {getAppOptions} from '../../core/AppDataCntlr';
 import {dispatchHideDialog} from '../../core/ComponentCntlr';
 import {dispatchHideDropDown} from '../../core/LayoutCntlr';
@@ -18,7 +18,7 @@ import {FormPanel} from '../FormPanel';
 import {InputField} from '../InputField';
 import {ListBoxInputFieldView} from '../ListBoxInputField';
 import {showInfoPopup, showYesNoPopup} from '../PopupUtil';
-import {useFieldGroupMetaState, useFieldGroupValue} from '../SimpleComponent.jsx';
+import {useFieldGroupMetaState, useFieldGroupValue, useStoreConnector} from '../SimpleComponent.jsx';
 import {SwitchInputField} from '../SwitchInputField';
 import {ValidationField} from '../ValidationField';
 import {ConstraintContext, getHelperConstraints} from './Constraints';
@@ -31,7 +31,7 @@ import {getMaxrecHardLimit} from './TapUtil';
 import {
     SIA_SERVICE_META, SIA_SERVICE_URL, SIA_USER_ENTERED_TITLE,
     addUserService,
-    defSiaBrowserState, deleteUserService, getServiceNamesAsKey, getSiaServiceLabel, getSiaServiceOptions,
+    defSiaBrowserState, deleteUserService, getSiaServiceLabel, getSiaServiceOptions, getUserServiceAry,
     loadSiaV2Meta, siaHelpId, getServiceHiPS
 } from './SiaUtil.js';
 import {makeNumberedTitle} from 'firefly/tables/TableUtil';
@@ -53,6 +53,18 @@ export function SIAv2SearchPanel({initArgs= {}, titleOn=false,
 
 
 
+/**
+ * The SIAv2 service options, kept current as the user adds or deletes services (stored as a preference).
+ * The options are built from the subscribed values rather than read from the store inside the memo,
+ * so the React Compiler can't compute them only once.
+ * @return {Array.<Object>}
+ */
+function useSiaServiceOptions() {
+    const siaOptions= useStoreConnector(() => getAppOptions().SIAv2);
+    const userServices= useStoreConnector(() => getUserServiceAry());
+    return useMemo(() => getSiaServiceOptions(siaOptions, userServices), [siaOptions, userServices]);
+}
+
 function SIAV2SearchPanelImpl({initArgs, titleOn, lockService, lockedServiceUrl, lockTitle, lockedServiceName}) {
 
     const {groupKey}= useContext(FieldGroupCtx);
@@ -61,13 +73,12 @@ function SIAV2SearchPanelImpl({initArgs, titleOn, lockService, lockedServiceUrl,
     const [getUserTitle,setUserTitle]= useFieldGroupValue(SIA_USER_ENTERED_TITLE);
     const [getSiaState,setSiaState]= useFieldGroupMetaState(defSiaBrowserState);
     const [servicesShowing, setServicesShowingInternal]= useState(getSiaState().lastServicesShowing);
-    const [srvNameKey, setSrvNameKey]= useState(() => getServiceNamesAsKey());
     const [working, setWorking]= useState(() => false);
     const {current:clickFuncRef} = useRef({clickFunc:undefined});
     if (!initArgs?.urlApi?.execute) searchFromAPIOnce(true,undefined,initArgs?.urlApi?.callId); // if not execute then mark as done, i.e. disable any auto searching
     const hasMeta= Boolean(getServiceMeta());
 
-    const siaOps= getSiaServiceOptions();
+    const siaOps= useSiaServiceOptions();
     const serviceUrl= getServiceUrl();
 
     useEffect( () => {
@@ -87,13 +98,9 @@ function SIAV2SearchPanelImpl({initArgs, titleOn, lockService, lockedServiceUrl,
 
 
     const onSiaServiceOptionSelect= (selectedOption) => {
-        if (!selectedOption) {
-            setSrvNameKey(getServiceNamesAsKey());
-            return;
-        }
+        if (!selectedOption) return;
         const serviceUrl= selectedOption?.value;
         setServiceUrl(serviceUrl);
-        setSrvNameKey(getServiceNamesAsKey());
         setSiaState( {...getSiaState(), }); // todo what should go here?
     };
 
@@ -149,7 +156,7 @@ function SIAV2SearchPanelImpl({initArgs, titleOn, lockService, lockedServiceUrl,
                         siaMeta:getServiceMeta(),
                         servicesShowing, setServicesShowing, lockService,
                         onSiaServiceOptionSelect,
-                        lockedServiceName, srvNameKey, lockTitle,
+                        lockedServiceName, lockTitle,
                         initArgs, serviceUrl, titleOn, siaOps, working
                     }} />
                 </FormPanel>
@@ -270,8 +277,8 @@ function Services({serviceUrl, servicesShowing, siaOps, onSiaServiceOptionSelect
                                     tooltip='enter SIAv2 URL'
                                     slotProps={{input:{sx:{width:'40rem', height: '2.25rem'}}}}
                                     onChange={(val) => {
+                                        addUserService(val.value); // add first, so the new service is in the list when it's selected
                                         onSiaServiceOptionSelect(val);
-                                        addUserService(val.value);
                                     }}
                         />
 
@@ -321,7 +328,6 @@ function ServiceOpRender({ops, value, onSiaServiceOptionSelect, sx, clearService
                                 onClick={(e) => {
                                     deleteUserService(value);
                                     if (clearServiceOnDelete) onSiaServiceOptionSelect({value:''});
-                                    else onSiaServiceOptionSelect();
                                     e.stopPropagation?.();
                                 }}
                     />
