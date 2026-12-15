@@ -29,20 +29,21 @@
 # ------------------------------------------------------------------------------------
 # Environment variables (all optional)
 #
-#   Name                   Default  Description
-#   ---------------------  -------  ---------------------------------------------------
-#   CLEANUP_INTERVAL       1h       how often a sweep runs
-#   CLEANUP_APP_NAME       auto     the app, i.e. the work area dir name.  Unset uses the
-#                                   first dir under /firefly/workarea.
+#   Name                         Default  Description
+#   ---------------------------  -------  ---------------------------------------------------
+#   CLEANUP_INTERVAL             1h       how often a sweep runs
+#   CLEANUP_APP_NAME             auto     the app, i.e. the work area dir name.  Unset uses the
+#                                         first dir under /firefly/workarea.
 #
 #   age pass -- maximum age per group of entries
-#   CLEANUP_AGE_WORKAREA   1h       workarea: temp_files, perm_files, visualize/*
-#   CLEANUP_AGE_HIPS       90d      workarea: HiPS
-#   CLEANUP_AGE_SHARED     7d       shared workarea: stage, upload
+#   CLEANUP_AGE_WORKAREA         1h       workarea: temp_files, perm_files, visualize/*
+#   CLEANUP_AGE_HIPS             90d      workarea: HiPS
+#   CLEANUP_AGE_HIPS_HIGH_ORDER  unset    workarea: HiPS Norder4 and up; unset uses CLEANUP_AGE_HIPS
+#   CLEANUP_AGE_SHARED           7d       shared workarea: stage, upload
 #
 #   size pass -- a usage limit per work area; unset or empty means no size pass
-#   CLEANUP_WORKAREA_MAX   unset    workarea
-#   CLEANUP_SHARED_MAX     unset    shared workarea
+#   CLEANUP_WORKAREA_MAX         unset    workarea
+#   CLEANUP_SHARED_MAX           unset    shared workarea
 #
 # Ages are <n>m, <n>h or <n>d (minutes, hours, days).
 # A MAX is one of:
@@ -112,7 +113,9 @@ date -d @0 >/dev/null 2>&1                 || require "GNU coreutils (date -d)"
 stat -c %Y / >/dev/null 2>&1               || require "GNU coreutils (stat -c)"
 
 # ------------------------------------------------------------------------------------
-# Work area definitions.  Entries are "<path relative to the work area>|<env var>|<default>"
+# Work area definitions.  Entries are "<relative path>|<env var>|<default>[|<regex>]"
+# An empty default means off.  A regex limits the age to matching paths; the size pass
+# ignores such entries.
 # ------------------------------------------------------------------------------------
 readonly WORKAREA_DIR=/firefly/workarea
 readonly WORKAREA_ENTRIES=(
@@ -121,6 +124,7 @@ readonly WORKAREA_ENTRIES=(
     "visualize/fits-cache|CLEANUP_AGE_WORKAREA|1h"
     "visualize/users|CLEANUP_AGE_WORKAREA|1h"
     "HiPS|CLEANUP_AGE_HIPS|90d"
+    "HiPS|CLEANUP_AGE_HIPS_HIGH_ORDER||.*/Norder([4-9]|[1-9][0-9]+)/.*"
 )
 
 readonly SHARED_WORKAREA_DIR=/firefly/shared-workarea
@@ -145,23 +149,26 @@ to_minutes() {
     esac
 }
 
-declare -A AGE_MINUTES=()   # age env var -> max age in minutes
+declare -A AGE_MINUTES=()   # age env var -> max age in minutes, or "off"
 declare -A AGE_SHOWN=()     # age env var -> the value in effect, as written
 
 # age_settings <entry-spec>... -- resolves each distinct age env var once
 age_settings() {
-    local spec entry name default value minutes
+    local spec name default value minutes
     for spec in "$@"; do
-        IFS='|' read -r entry name default <<< "${spec}"
+        IFS='|' read -r _ name default _ <<< "${spec}"
         [[ -n "${AGE_MINUTES[${name}]:-}" ]] && continue   # several entries share one
         value="${!name:-${default}}"
-        if ! minutes=$(to_minutes "${value}"); then
-            warn "${name}='${value}' is not a valid age (use <n>m, <n>h or <n>d); using ${default}"
+        if [[ -z "${value}" ]]; then
+            minutes=off
+        elif ! minutes=$(to_minutes "${value}"); then
+            warn "${name}='${value}' is not a valid age (use <n>m, <n>h or <n>d); using ${default:-no age}"
             value="${default}"
-            minutes=$(to_minutes "${default}")
+            minutes=off
+            [[ -n "${default}" ]] && minutes=$(to_minutes "${default}")
         fi
         AGE_MINUTES[${name}]="${minutes}"
-        AGE_SHOWN[${name}]="${value}"
+        AGE_SHOWN[${name}]="${value:-off}"
     done
 }
 
@@ -274,21 +281,24 @@ prune_empty_dirs() {
 # clean_by_age <appDir> <entry-spec>...
 clean_by_age() {
     local app_dir="$1"; shift
-    local spec entry env_var minutes path
+    local spec entry env_var regex minutes path match
 
     echo "Age pass: removing files not modified within each entry's max age"
     for spec in "$@"; do
-        IFS='|' read -r entry env_var _ <<< "${spec}"
+        IFS='|' read -r entry env_var _ regex <<< "${spec}"
         path="${app_dir}/${entry}"
         [[ -d "${path}" ]] || continue
         minutes="${AGE_MINUTES[${env_var}]}"
+        [[ "${minutes}" == off ]] && continue
+        match=(-type f -mmin "+${minutes}")
+        [[ -n "${regex}" ]] && match+=(-regextype posix-extended -regex "${regex}")
 
         echo
-        echo "--- ${entry}: older than ${minutes} minutes (${env_var}=${AGE_SHOWN[${env_var}]})"
+        echo "--- ${entry}${regex:+ (${regex})}: older than ${minutes} minutes (${env_var}=${AGE_SHOWN[${env_var}]})"
         if [[ "${DRY_RUN}" == true ]]; then
-            ${FIND} "${path}" -type f -mmin "+${minutes}" -print
+            ${FIND} "${path}" "${match[@]}" -print
         else
-            ${FIND} "${path}" -type f -mmin "+${minutes}" -print -delete
+            ${FIND} "${path}" "${match[@]}" -print -delete
             prune_empty_dirs "${path}"
         fi
         refresh_lock
@@ -454,7 +464,7 @@ done_area() {
 # sweep_dir <label> <baseDir> <app> <max> <entry-spec>...
 sweep_dir() {
     local label="$1" base="$2" app="$3" max="$4"; shift 4
-    local app_dir="${base}/${app}" paths=() spec entry
+    local app_dir="${base}/${app}" paths=() spec entry regex
 
     echo
     echo "----- ${label}: ${app_dir}"
@@ -466,7 +476,8 @@ sweep_dir() {
 
     if [[ "${max}" != off ]]; then
         for spec in "$@"; do
-            IFS='|' read -r entry _ _ <<< "${spec}"
+            IFS='|' read -r entry _ _ regex <<< "${spec}"
+            [[ -n "${regex}" ]] && continue   # already covered; twice would double-count its files
             [[ -d "${app_dir}/${entry}" ]] && paths+=("${app_dir}/${entry}")
         done
         clean_by_size "${app_dir}" "${max}" "${paths[@]}"
