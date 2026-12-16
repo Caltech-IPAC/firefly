@@ -168,6 +168,7 @@ public class ServerParams {
     public static final String GET_FLOAT_DATA= "getFloatData";
     public static final String GET_BYTE_DATA= "getStretchedByteData";
     public static final String FITS_EXTRACTION= "fitsExtraction";
+    public static final String ASDF_YAML= "asdfYaml";
 
     public static final String USER_TARGET_WORLD_PT = "UserTargetWorldPt";
 

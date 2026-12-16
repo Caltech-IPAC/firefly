@@ -196,10 +196,10 @@ public class VisServerOps {
     private static Semaphore getUserSemaphore() {
         Cache<Semaphore> cache= CacheManager.getSessionCache();
         Semaphore userSemaphore= cache.get(BYTE_STRETCH_SEMAPHORE);
-        if (userSemaphore != null) return userSemaphore;;
+        if (userSemaphore != null) return userSemaphore;
         synchronized (BYTE_STRETCH_SEMAPHORE_KEY ) {
             userSemaphore= cache.get(BYTE_STRETCH_SEMAPHORE);
-            if (userSemaphore != null) return userSemaphore;;
+            if (userSemaphore != null) return userSemaphore;
             userSemaphore= new Semaphore(BYTE_STRETCH_MAX_ACCESS_CNT);
             cache.put(BYTE_STRETCH_SEMAPHORE, userSemaphore);
             return userSemaphore;
@@ -326,8 +326,8 @@ public class VisServerOps {
 
                 if (state.isMultiImageFile(bands[i])) {
                     if (cropMultiAll) {
-                        File originalFile = PlotStateUtil.getOriginalFile(state, bands[i]);
-                        CropFile.crop_extensions(originalFile.getPath(), cropFile.getPath(),
+                        // not the original file: it might not be FITS (ASDF), or its images might be compressed
+                        CropFile.crop_extensions(workingFitsFile.getPath(), cropFile.getPath(),
                                 (int) c1.getX(), (int) c1.getY(),
                                 (int) c2.getX(), (int) c2.getY());
                     } else {

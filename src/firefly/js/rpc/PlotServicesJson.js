@@ -204,6 +204,16 @@ export function callGetImageMasterData(imageSources, projectSortOrder='') {
                 true);
 }
 
+/**
+ * Get the YAML tree of the ASDF file that a plot was made from, without the binary data
+ * @param {PlotState} state
+ * @param {Band} band
+ * @return {Promise<{yaml:String, truncated:boolean}>}
+ */
+export const callGetAsdfYaml= (state, band) =>
+    doJsonRequest(ServerParams.ASDF_YAML,
+        {[ServerParams.STATE]: state.toJson(), [ServerParams.BAND]: band.key}, true);
+
 export const getDS9Region= (fileKey) =>
     doJsonRequest(ServerParams.DS9_REGION, { [ServerParams.FILE_KEY]: fileKey}, true);
 

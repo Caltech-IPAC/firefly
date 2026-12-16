@@ -17,6 +17,7 @@ import {PopupPanel} from './PopupPanel.jsx';
 import {getFieldVal} from '../fieldGroup/FieldGroupUtils.js';
 import {primePlot, getAllCanvasLayersForPlot, isThreeColor, currentP} from '../visualize/PlotViewUtil.js';
 import {Band} from '../visualize/Band.js';
+import {Format} from '../data/FileAnalysis.js';
 import {isImage} from '../visualize/WebPlot.js';
 import {makeRegionsFromPlot} from '../visualize/region/RegionDescription.js';
 import {saveDS9RegionFile} from '../rpc/PlotServicesJson.js';
@@ -40,9 +41,24 @@ const labelWidth = '6rem';
 const hipsFileTypeOps= [
     {label: 'PNG File', value: 'png', tooltip: 'Download as PNG image' },
     {label: 'Region File', value: 'reg', tooltip: 'Download all overlays as a region File'} ];
-const imageFileTypeOps=  [
+const fitsFileTypeOps=  [
     {label: 'FITS Image', value: 'fits', tooltip: 'Download the source FITS file' },
     ...hipsFileTypeOps];
+// the value is still 'fits', so the choice stays valid when the bands of a three-color plot have different file types
+const asdfFileTypeOps=  [
+    {label: 'ASDF File', value: 'fits', tooltip: 'Download the source ASDF file' },
+    ...hipsFileTypeOps];
+
+const isAsdf= (plot, band) => isImage(plot) && plot.plotState.getFileType(band)===Format.ASDF;
+
+/**
+ * Get the extension of the file to save. The source file of an image is either FITS or ASDF.
+ * @param {WebPlot} plot
+ * @param {Band|String} band
+ * @param {String} fileType - the 'Type of file' choice: 'fits' for the source file, 'png' or 'reg'
+ * @return {String}
+ */
+export const getSaveFileExt= (plot, band, fileType) => fileType==='fits' && isAsdf(plot, band) ? 'asdf' : fileType;
 
 export function showFitsDownloadDialog() {
 
@@ -93,7 +109,8 @@ function RenderThreeBand({colors}) {
     );
 }
 
-const MakeFileOptions = ({plot,colors,hasOperation,threeC}) => {
+const MakeFileOptions = ({plot,band,colors,hasOperation,threeC}) => {
+    const imageFileTypeOps= isAsdf(plot,band) ? asdfFileTypeOps : fitsFileTypeOps;
      return (
         <Stack spacing={1} sx={{'.MuiFormLabel-root': {width: labelWidth}}}>
             <RadioGroupInputField
@@ -116,6 +133,7 @@ const FitsDownloadDialogForm= memo( ({isWs, popupId, groupKey}) => {
     const [getBand] = useFieldGroupValue ('threeBandColor', groupKey);
     const band= threeC ? getBand() : Band.NO_BAND.key;
     const fileType = useFieldGroupValue ('fileType', groupKey)[0]();
+    const ext = getSaveFileExt(plot, band, fileType);
     const location = useFieldGroupValue('fileLocation', groupKey)[0]();
     const [getFileName, setFileName] = useFieldGroupValue('fileName', groupKey);
 
@@ -128,30 +146,30 @@ const FitsDownloadDialogForm= memo( ({isWs, popupId, groupKey}) => {
         if (location === 'isWs' && isValidWSFolder(fileName, false).valid) {
             fName = fileName.substring(fileName.lastIndexOf('/') + 1);
         }
-        else { //FileLocation = isLocal: check for fileType change or fileName change. If fileType changes, replace file extension
+        else { //FileLocation = isLocal: check for extension change or fileName change. If the extension changes, replace it
             if (fileName) { //checking if filename is !empty string allows user to delete the input string (default fileName)
                 if (!isThreeColor(plot)) {
-                    fName = replaceExt(fileName, fileType);
+                    fName = replaceExt(fileName, ext);
                 } else {
                     fName = matchPossibleDefaultNames(plot, fileName) ?
-                        makeFileName(plot, band, fileType) :
-                        replaceExt(fileName, fileType);
+                        makeFileName(plot, band, ext) :
+                        replaceExt(fileName, ext);
                 }
             }
         }
         setFileName(fName);
-    }, [fileType, getFileName, location, getBand]);
+    }, [ext, getFileName, location, getBand]);
 
     return (
         <FieldGroup groupKey={groupKey} sx={{display:'flex', flexGrow:1, overflow:'hidden', p:1}}>
             <Stack spacing={1} flexGrow={1}>
                 <Stack flexGrow={1} overflow='hidden'>
                     <DownloadOptionsDialog fromGroupKey={groupKey}
-                                           fileName={makeFileName(plot,band,'fits')}
+                                           fileName={makeFileName(plot,band,getSaveFileExt(plot,band,'fits'))}
                                            workspace={isWs}
                                            labelWidth={labelWidth}
                                            sx={{flexGrow:1, overflow:'hidden'}}>
-                        <MakeFileOptions {...{plot, colors, hasOperation, threeC}}/>
+                        <MakeFileOptions {...{plot, band, colors, hasOperation, threeC}}/>
                     </DownloadOptionsDialog>
                 </Stack>
                 {fileType==='reg' && tableCnt>0 && <RegionWarning/>}
@@ -229,10 +247,11 @@ function resultsSuccess(request, plotView, popupId) {
 
     const {threeBandColor:bandSelect, operationOption:whichOp='fileTypeOrig', fileLocation, wsSelect} = request;
     const isWorkspace= (fileLocation === WORKSPACE);
-    const ext= (request.fileType??'').toLowerCase();
+    const fileType= (request.fileType??'').toLowerCase();
 
     let {fileName} = request;
     const band = bandSelect ? Band.get(bandSelect) : Band.NO_BAND;
+    const ext= getSaveFileExt(plot, band, fileType);
 
     //if fileName is ".fits" or ".png" or ".reg", set fileName = "" so that makeFileName creates a default fileName below
     //earlier, saving with a ".fits" or ".reg" in the filName resulted in it being downloaded "fits.txt" or "regs.txt" - now fixed
@@ -258,7 +277,7 @@ function resultsSuccess(request, plotView, popupId) {
                                  [WS_SERVER_PARAM.currentrelpath.key]: getWorkspacePath(wsSelect, fileName),
                                  [WS_SERVER_PARAM.newpath.key] : fileName,
                                  [WS_SERVER_PARAM.should_overwrite.key]: true} : {};
-    if (ext === 'fits') {
+    if (fileType === 'fits') {
         const fitsFile = plotState.getOriginalFitsFileStr(band) && whichOp==='fileTypeOrig' ?
                           plotState.getOriginalFitsFileStr(band) :
                           plotState.getWorkingFitsFileStr(band);

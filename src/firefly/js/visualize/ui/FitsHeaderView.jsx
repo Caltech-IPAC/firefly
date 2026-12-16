@@ -3,7 +3,7 @@
  DM-4494:FITS Visualizer porting: Show FITS Header
  */
 import {Stack, Typography} from '@mui/joy';
-import React from 'react';
+import React, {useState} from 'react';
 import DialogRootContainer from '../../ui/DialogRootContainer.jsx';
 import {LayoutType, PopupPanel} from '../../ui/PopupPanel.jsx';
 import {primePlot, isCube, getCubeLength, currentP} from '../PlotViewUtil.js';
@@ -14,6 +14,8 @@ import {logger} from '../../util/Logger.js';
 import CompleteButton from '../../ui/CompleteButton.jsx';
 import {getSizeAsString} from '../../util/WebUtil.js';
 import HelpIcon from '../../ui/HelpIcon.jsx';
+import {RadioGroupInputFieldView} from '../../ui/RadioGroupInputFieldView.jsx';
+import {Format} from '../../data/FileAnalysis.js';
 import {getPixScaleArcSec} from '../WebPlot.js';
 import {Band} from '../Band.js';
 import {dispatchAddActionWatcher} from '../../core/MasterSaga.js';
@@ -21,10 +23,12 @@ import {CHANGE_ACTIVE_PLOT_VIEW, CHANGE_PRIME_PLOT, DELETE_PLOT_VIEW, PLOT_IMAGE
 import {getTblById} from '../../tables/TableUtil.js';
 import {TABLE_SORT, TABLE_REPLACE, dispatchTableSort} from '../../tables/TablesCntlr.js';
 import {getHDU, isThreeColor} from '../PlotViewUtil';
-import {getAllValuesOfHeader} from '../FitsHeaderUtil.js';
+import {getAllValuesOfHeader, getExtName} from '../FitsHeaderUtil.js';
+import {AsdfYamlView} from './AsdfYamlView.jsx';
 
+// a long title can make the popup wider than this panel, so the 100% keeps the panel filling it
 const popupPanelResizableSx = {
-    width: 550, minWidth: 448, height: 400, minHeight: 300, resize: 'both', overflow: 'hidden', position: 'relative'};
+    width: 550, minWidth: 'max(448px, 100%)', height: 400, minHeight: 300, resize: 'both', overflow: 'hidden', position: 'relative'};
 
 
 //define the display style for the file size and pixel information and the table in the same div
@@ -41,6 +45,25 @@ const tabStyle =  {width: '100%',height:'100%'};
 
 const FITSHEADERCONTENT = 'fitsHeader';
 let currentSortInfo = '';
+
+const YAML_VIEW= 'yaml';
+const FITS_STYLE_VIEW= 'fitsStyle';
+let lastAsdfView= YAML_VIEW;    // keep the user's choice when the dialog switches plots or bands
+
+const isAsdfBand= (plot, band) => plot.plotState.getFileType(band)===Format.ASDF;
+
+/**
+ * Wording for the dialog title and the toolbar tip. The bands of a three-color plot can come from different file types.
+ * @param {WebPlot} plot
+ * @return {{title:string, tip:string}}
+ */
+export function getHeaderWording(plot) {
+    const bands= plot?.plotState?.getBands() ?? [];
+    const asdfCnt= bands.filter((band) => isAsdfBand(plot, band)).length;
+    if (!asdfCnt) return {title:'FITS Header', tip:'Show FITS header'};
+    if (asdfCnt===bands.length) return {title:'ASDF Metadata', tip:'Show ASDF metadata'};
+    return {title:'FITS and ASDF Metadata', tip:'Show FITS and ASDF metadata'};
+}
 
 export const FITS_HEADER_POPUP_ID = 'FITS_HEADER_POPUP_ID';
 
@@ -64,7 +87,7 @@ function showFitsHeaderPopup(plot, fitsHeaderInfo, element, initLeft, initTop, o
              const idx = p.title ? p.title.indexOf(EXT) : -1;
              title = (idx >= 0 ?  p.title.slice(0, idx) : p.title) + ' - ' + (pv.primeIdx+1);
          }
-         return 'FITS Header : ' + title;
+         return `${getHeaderWording(p).title} : ${title}`;
     };
 
     const getPopup = (aPlot, fitsHeaderTbl, initLeft, initTop) => {
@@ -160,8 +183,7 @@ function renderSingleBandFitsHeader(plot, fitsHeaderInfo, popupId){
     const band = plot.plotState.getBands()[0];
     return (
         <Stack sx={ popupPanelResizableSx}>
-            { renderFileSizeAndPixelSize(plot, band, fitsHeaderInfo)}
-            { renderTable( band,fitsHeaderInfo, false)}
+            { renderBand(plot, band, fitsHeaderInfo, false)}
             { renderCloseAndHelpButtons(popupId)}
         </Stack>
     );
@@ -191,8 +213,7 @@ function renderSingleTab(plot, band, fitsHeaderInfo) {
             <div style={{position:'relative', flexGrow:1}}>
                 <div style={{position:'absolute', top:0, bottom:0, left:0, right:0}}>
                     <div style={tabStyle}>
-                        { renderFileSizeAndPixelSize(plot, band, fitsHeaderInfo)}
-                        { renderTable( band,fitsHeaderInfo,true)}
+                        { renderBand(plot, band, fitsHeaderInfo, true)}
                     </div>
                 </div>
             </div>
@@ -207,7 +228,68 @@ const renderCloseAndHelpButtons = (popupId) => (
     </Stack> );
 
 
-function renderFileSizeAndPixelSize(plot, band, fitsHeaderInfo, isOnTab) {
+function renderBand(plot, band, fitsHeaderInfo, isPlacedOnTab) {
+    if (isAsdfBand(plot, band)) return <AsdfBandInfo {...{plot, band, fitsHeaderInfo}}/>;
+    return (
+        <>
+            { renderFileSizeAndPixelSize(plot, band, fitsHeaderInfo)}
+            { renderTable( band,fitsHeaderInfo, isPlacedOnTab)}
+        </>
+    );
+}
+
+/**
+ * The YAML of an ASDF file or, as the user chooses, the FITS header it was converted to
+ * @param {Object} props
+ * @param {WebPlot} props.plot
+ * @param {Band} props.band
+ * @param {Object} props.fitsHeaderInfo - header table models by band
+ */
+function AsdfBandInfo({plot, band, fitsHeaderInfo}) {
+    const [view, setView]= useState(lastAsdfView);
+    const [shownViews, setShownViews]= useState([view]);
+
+    const changeView= (ev) => {
+        lastAsdfView= ev.target.value;
+        setView(lastAsdfView);
+        setShownViews([...new Set([...shownViews, lastAsdfView])]);
+    };
+
+    // once shown, a view stays mounted: the YAML isn't fetched again and the table keeps its filters.
+    // unlike display:none, this also keeps the scroll position
+    const hiddenSx= {visibility:'hidden', position:'absolute', inset:0};
+    const getViewSx= (aView) => aView===view ? {flex:'1 1 0', minHeight:0} : hiddenSx;
+
+    return (
+        <Stack sx={{flex:'1 1 0', minHeight:0, height:1}}>
+            {renderFileSizeAndPixelSize(plot, band, fitsHeaderInfo)}
+            <Stack direction='row' spacing={2} sx={{px:1, py:1/2, alignItems:'center'}}>
+                <RadioGroupInputFieldView buttonGroup={true} value={view} onChange={changeView}
+                                          options={[
+                                              {label:'YAML', value:YAML_VIEW},
+                                              {label:'FITS-style', value:FITS_STYLE_VIEW,
+                                                  tooltip:'The FITS header that Firefly made from the ASDF file for this image'}
+                                          ]}/>
+                <Typography level='body-sm' noWrap={true}>
+                    Image: <Typography color='warning'>{getExtName(plot.headerAry?.[band.value])}</Typography>
+                </Typography>
+            </Stack>
+            <Stack sx={{flex:'1 1 0', minHeight:0, position:'relative'}}>
+                {shownViews.includes(YAML_VIEW) &&
+                    <Stack sx={getViewSx(YAML_VIEW)}>
+                        <AsdfYamlView {...{plot, band}}/>
+                    </Stack>}
+                {shownViews.includes(FITS_STYLE_VIEW) &&
+                    <Stack sx={getViewSx(FITS_STYLE_VIEW)}>
+                        {renderTable(band, fitsHeaderInfo, false)}
+                    </Stack>}
+            </Stack>
+        </Stack>
+    );
+}
+
+
+function renderFileSizeAndPixelSize(plot, band, fitsHeaderInfo) {
 
     const tableModel = fitsHeaderInfo[band];
     const pixelSize = getPixScaleArcSec(plot).toFixed(2) + '"';
@@ -217,7 +299,7 @@ function renderFileSizeAndPixelSize(plot, band, fitsHeaderInfo, isOnTab) {
     let dimStr= `${plot.dataWidth} x ${plot.dataHeight}`;
     if (isCube(plot)) dimStr+= ` x ${getCubeLength(plot)}`;
 
-   const overview= (
+    return (
         <Stack direction='row' spacing={1} pt={1}>
             <Typography {...{level:'body-sm', pl:1, textAlign: 'right'}}>Pixel Size:</Typography>
             <Typography {...{level:'body-sm', color:'warning'}}>{pixelSize}</Typography>
@@ -227,21 +309,6 @@ function renderFileSizeAndPixelSize(plot, band, fitsHeaderInfo, isOnTab) {
             <Typography {...{level:'body-sm', color:'warning'}}>{dimStr}</Typography>
         </Stack>
     );
-
-   if (plot.plotState.getFileType(band)==='ASDF') {
-       return (
-           <Stack>
-               {overview}
-               <Typography {...{level:'body-sm', color:'warning', sx:{pl:1} }}>
-                   This is a ASDF file, the headers are convert to FITS style
-               </Typography>
-           </Stack>
-
-       );
-   }
-   else {
-       return overview;
-   }
 }
 
 

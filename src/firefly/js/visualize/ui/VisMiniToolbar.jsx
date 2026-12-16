@@ -28,6 +28,7 @@ import {showImageSelPanel} from 'firefly/visualize/ui/ImageSearchPanelV2.jsx';
 import {MarkerDropDownView} from 'firefly/visualize/ui/MarkerDropDownView.jsx';
 import {showMaskDialog} from 'firefly/visualize/ui/MaskAddPanel.jsx';
 import {MatchLockDropDown} from 'firefly/visualize/ui/MatchLockDropDown.jsx';
+import {getHeaderWording} from 'firefly/visualize/ui/FitsHeaderView.jsx';
 import {showPlotInfoPopup} from 'firefly/visualize/ui/PlotInfoPopup.js';
 import {endExtraction, HIPS_TILE, LINE, POINTS, Z_AXIS} from './extraction/ExtractionUIUtil';
 import {showHiPSTileExtractionDialog} from './extraction/HiPSTileExtractionDialog';
@@ -321,16 +322,22 @@ function ToolsDrop({pv,mi, enabled, image, hips, modalEndInfo, showRotateLocked}
     );
 }
 
+function getInfoTip(image, hips, pv) {
+    if (hips) return 'Show HiPS properties';
+    if (!image) return '';
+    return getHeaderWording(primePlot(pv)).tip;
+}
+
 const SaveRestoreRow= ({sx,image,hips,mi,pv,enabled}) => (
     <Stack {...{direction:'row', spacing:1/2, alignItems:'center', ...sx}}>
         <Typography level='body-md' width='10em'>Save / Restore / Info: </Typography>
-        <SaveButton tip='Save the FITS file, PNG file, or save the overlays as a region'
+        <SaveButton tip='Save the FITS or ASDF file, PNG file, or save the overlays as a region'
                        visible={mi.fitsDownload}
                        onClick={showFitsDownloadDialog.bind(null, 'Load Region')}/>
         <RestoreButton tip='Restore to the defaults'
                        visible={mi.restore}
                        onClick={() => dispatchRestoreDefaults({plotId:pv.plotId})}/>
-        <InfoButton tip={image ? 'Show FITS header' : (hips ? 'Show HiPS properties' : '')}
+        <InfoButton tip={getInfoTip(image, hips, pv)}
                        enabled={enabled} visible={mi.directFileAccessData}
                        onClick={(element) => setTimeout( () => showPlotInfoPopup(pv, element ))} />
     </Stack>
