@@ -16,6 +16,7 @@ import edu.caltech.ipac.firefly.server.visualize.VisContext;
 import edu.caltech.ipac.util.AppProperties;
 import edu.caltech.ipac.util.Assert;
 import edu.caltech.ipac.util.FileUtil;
+import edu.caltech.ipac.util.XmlParserLimits;
 import edu.caltech.ipac.util.StringUtils;
 import edu.caltech.ipac.util.cache.CacheManager;
 import edu.caltech.ipac.util.download.S3Download;
@@ -122,6 +123,7 @@ public class ServerContext {
      */
     public static void init(String contextPath, String contextName, String webappConfigPath) {
         if (!isInit.getAndSet(true)) {
+            XmlParserLimits.useJava21Defaults();     // before anything parses XML
             ServerContext.contextPath = contextPath;
             ServerContext.webappConfigPath = webappConfigPath;
             ServerContext.contextName = contextName;

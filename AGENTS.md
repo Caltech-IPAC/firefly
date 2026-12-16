@@ -22,8 +22,8 @@ Firefly is IPAC's astronomy data visualization and archive UI toolkit: a React/R
 ## Build, test, lint
 
 ```shell
-gradle :firefly:buildAndDeploy        # build the war and deploy to local Tomcat — needed first, and after server (Java) changes
-gradle :firefly:devMode               # watch JS and rebuild straight into the deployed webapp — the usual client dev loop
+./gradlew :firefly:buildAndDeploy        # build the war and deploy to local Tomcat — needed first, and after server (Java) changes
+./gradlew :firefly:devMode               # watch JS and rebuild straight into the deployed webapp — the usual client dev loop
 ```
 
 While iterating, check only what you touched:
@@ -33,7 +33,7 @@ yarn test-unit js/charts/__tests__/ChartUtil-test.js   # one Jest file, run from
 npx eslint src/firefly/js/charts/ChartUtil.js          # lint changed files, run from repo root
 ```
 
-Before calling a change done, run the full suites CI runs: `gradle :firefly:jsTest`, `gradle :firefly:jsLint`, and `gradle :firefly:test` if Java changed.
+Before calling a change done, run the full suites CI runs: `./gradlew :firefly:jsTest`, `./gradlew :firefly:jsLint`, and `./gradlew :firefly:test` if Java changed.
 
 Some Java and Jest tests read data from a separate `firefly_test_data` repo (internal, not on GitHub), checked out next to this one as `../firefly_test_data`. If it's missing or out of date, those tests fail with file-not-found errors — a data gap, not a regression. `FIREFLY_SKIP_TESTDATA=true` skips the Jest ones (see `src/firefly/jest.config.js`).
 

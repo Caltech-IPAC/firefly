@@ -249,6 +249,44 @@ public class VoTableReaderTest extends ConfigTest {
 
 
 //====================================================================
+//  XML parser limits
+//====================================================================
+
+    /**
+     * Java 24+ default XML limits reject a document with more than ~100,000 escaped characters,
+     * e.g. SIA/TAP results with an access URL containing &amp; on every row.
+     */
+    @Test
+    public void manyEscapedCharacters() throws Exception {
+        int rowCount = 60_000;
+        StringBuilder rows = new StringBuilder();
+        for (int i = 0; i < rowCount; i++) {
+            rows.append("<TR><TD>https://irsa.ipac.caltech.edu/data?id=%d&amp;band=1&amp;fmt=fits</TD></TR>\n".formatted(i));
+        }
+        String votable = """
+<?xml version="1.0" encoding="utf-8"?>
+<VOTABLE version="1.3" xmlns="http://www.ivoa.net/xml/VOTable/v1.3">
+  <RESOURCE type="results">
+    <TABLE>
+      <FIELD name="access_url" datatype="char" arraysize="*"/>
+      <DATA><TABLEDATA>
+%s      </TABLEDATA></DATA>
+    </TABLE>
+  </RESOURCE>
+</VOTABLE>
+""".formatted(rows);
+
+        DataGroup table = voToDataGroups(votable)[0];
+        Assert.assertEquals(rowCount, table.size());
+        Assert.assertEquals("https://irsa.ipac.caltech.edu/data?id=0&band=1&fmt=fits", table.get(0).getDataElement("access_url"));
+    }
+
+    private static DataGroup[] voToDataGroups(String votable) throws Exception {
+        return VoTableReader.voToDataGroups(toStream(votable), false);
+    }
+
+
+//====================================================================
 //  performance
 //====================================================================
 

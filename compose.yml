@@ -16,7 +16,7 @@ services:
       context: ../
       dockerfile: firefly/docker/Dockerfile
       target: base
-    command: bash -c "cd firefly && gradle firefly:test"
+    command: bash -c "cd firefly && ./gradlew firefly:test"
     volumes: &volInfo
       - ../firefly_test_data:/opt/work/firefly_test_data
       - ../firefly:/opt/work/firefly
@@ -38,7 +38,7 @@ services:
       FIREFLY_SKIP_TESTDATA: ${FIREFLY_SKIP_TESTDATA:-true}
       # Prevent OOM due to jsdom workers.
       JEST_MAX_WORKERS: ${JEST_MAX_WORKERS:-2}
-    command: bash -c "cd firefly && gradle :firefly:jsTest"
+    command: bash -c "cd firefly && ./gradlew :firefly:jsTest"
     # The reports reach the host through the bind, so CI can upload them.
     volumes:
       - ../firefly:/opt/work/firefly
@@ -52,7 +52,7 @@ services:
       dockerfile: firefly/docker/Dockerfile
       target: base
     image: ipac/firefly-test-js:latest
-    command: bash -c "cd firefly && gradle :firefly:jsLint"
+    command: bash -c "cd firefly && ./gradlew :firefly:jsLint"
     volumes:
       - ../firefly:/opt/work/firefly
       - /opt/work/firefly/.gradle

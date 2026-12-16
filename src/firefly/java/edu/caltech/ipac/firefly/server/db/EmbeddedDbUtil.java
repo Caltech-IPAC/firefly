@@ -26,7 +26,7 @@ import org.json.simple.JSONObject;
 import edu.caltech.ipac.firefly.server.db.jdbc.JdbcTemplate;
 import edu.caltech.ipac.firefly.server.db.jdbc.TransactionTemplate;
 
-import javax.validation.constraints.NotNull;
+import jakarta.validation.constraints.NotNull;
 import java.sql.*;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -363,6 +363,7 @@ public class EmbeddedDbUtil {
                     .filter(dt -> maybeEnums(dt))
                     .map(dt -> "approx_count_distinct(\"%s\") as \"%s\"".formatted(dt.getKeyName(), dt.getKeyName()))
                     .collect(Collectors.joining(", "));
+            if (countCols.isEmpty()) return;        // no candidate columns; an empty select list is a SQL error
 
             Map<String, Object> counts = jdbc.queryForMap("SELECT %s FROM %s".formatted(countCols, dataTable));
 

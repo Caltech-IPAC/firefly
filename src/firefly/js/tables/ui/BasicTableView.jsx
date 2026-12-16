@@ -10,7 +10,7 @@ import {wrapResizeMonitor} from '../../ui/ResizeMonitor';
 import {get, set, isEmpty, isUndefined, omitBy, pick} from 'lodash';
 
 import {
-    getColMaxVal, getColMaxValues, getColumns, getProprietaryInfo, getTableState, getTableUiById,
+    getColMaxVal, getColMaxValues, getColPxWidth, getColumns, getProprietaryInfo, getTableState, getTableUiById,
     getTblById, hasRowAccess, hasSubHighlightRows, isClientTable, isSubHighlightRow, tableTextView, TBL_STATE,
     uniqueTblUiId
 } from '../TableUtil.js';
@@ -414,6 +414,8 @@ function columnWidthsInPixel(columns, data, minWidth) {
 }
 
 function colWidthInPixel(text, col, minWidth=45, paddings=8) {
+    const pxWidth = getColPxWidth(col);
+    if (pxWidth) return pxWidth;
     const header = col.label || col.name;
     const style = header === text ? headerStyle : {fontSize:12};
     text = text.replace(/[^a-zA-Z0-9]/g, 'O');    // some non-alphanum values can be very narrow.  use 'O' in place of them.

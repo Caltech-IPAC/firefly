@@ -8,6 +8,9 @@
     "type": "git",
     "url": "https://github.com/Caltech-IPAC/firefly.git"
   },
+  "engines": {
+    "node": ">=26"
+  },
   "dependencies": {
     "@emotion/react": "^11.11",
     "@emotion/styled": "^11.11",

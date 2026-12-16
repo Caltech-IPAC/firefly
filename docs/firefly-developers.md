@@ -10,13 +10,14 @@ There are several branches in the repository.  Here are the ones that you should
  - [See Details on tags and branches](tags-and-branches.md)
 
 ## Prerequisites
- -  [Java 21](https://openjdk.org/projects/jdk/21/)
-    This is the version we are using to compile and run Firefly.  
+ -  [Java 25](https://openjdk.org/projects/jdk/25/)
+    This is the version we are using to compile and run Firefly.  Gradle finds an installed JDK 25 on its own
+    (e.g. `brew install openjdk@25`); the build compiles with it whatever JDK runs Gradle.
 
- -  [Gradle 8.10](https://gradle.org/install/)
-    Gradle is an open source build automation system.
+ -  Gradle: no install needed.  Use the Gradle wrapper in the repo, `./gradlew`, which downloads the
+    version pinned in `gradle/wrapper/gradle-wrapper.properties`.  From an app repo next to Firefly, use `../firefly/gradlew`.
 
- -  [Tomcat 11](https://tomcat.apache.org/download-11.cgi)
+ -  [Tomcat 11](https://tomcat.apache.org/download-11.cgi), running on Java 25
     Apache Tomcat is an open source software implementation of the Java Servlet and JavaServer Pages technologies.
 
  -  [Node v26](https://nodejs.org/)
@@ -33,7 +34,7 @@ First `git clone` the firefly repository or download the zip (and unzip) to your
 
 In a terminal, cd into the `firefly` directory, then run:
 
-    $ gradle :firefly:jar
+    $ ./gradlew :firefly:jar
 
 This generates firefly.jar located at ./jars/build/.
 You may include this jar into your project to build advanced astronomy web applications.
@@ -43,11 +44,11 @@ You may include this jar into your project to build advanced astronomy web appli
 
 In a terminal, cd into the `firefly` directory, then run:
 
-    $ gradle :firefly:war
+    $ ./gradlew :firefly:war
 
 To include the API documentation and tutorial into the war archive run:
 
-    $ gradle :firefly:warAll    
+    $ ./gradlew :firefly:warAll    
 
 This generates firefly.war located at ./build/dist/.
 Simply drop this file into your $CATALINA_HOME/webapps/ directory to deploy it.

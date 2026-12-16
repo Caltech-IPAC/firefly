@@ -37,7 +37,7 @@ import org.apache.commons.codec.digest.DigestUtils;
 import edu.caltech.ipac.firefly.server.db.jdbc.exceptions.NestedRuntimeException;
 
 
-import javax.validation.constraints.NotNull;
+import jakarta.validation.constraints.NotNull;
 import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;

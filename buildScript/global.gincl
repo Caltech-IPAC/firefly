@@ -8,6 +8,13 @@ ext['launch.page'] = ext['app-name'] + ".html"
 
 jar.destinationDirectory = file ("$rootDir/jars/build")
 
+// compile and test with Java 25 whatever JDK runs Gradle; apps applying this script inherit it
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+}
+
 ext {
 
     MAIN_GROUP = "~ Main"
@@ -26,11 +33,18 @@ apply from: "${fireflyPath}/buildScript/dependencies.gradle"
 
 /**---------------------------    util functions   ---------------------------------**/
 
+// Project.exec() was removed in Gradle 9; scripts and task actions call execOps.exec {...} instead
+interface InjectedExecOps {
+    @javax.inject.Inject
+    ExecOperations getExecOps()
+}
+ext.execOps = objects.newInstance(InjectedExecOps).execOps
+
 
 ext.getCommitHash = { workDir="." ->
     try {
         def hashOut = new ByteArrayOutputStream()
-        exec {
+        execOps.exec {
             commandLine "git", "rev-parse", "--short", "HEAD"
             workingDir = workDir
             standardOutput = hashOut
@@ -44,7 +58,7 @@ ext.getCommitHash = { workDir="." ->
 ext.getCommitTag = { workDir="." ->
     try {
         def hashOut = new ByteArrayOutputStream()
-        exec {
+        execOps.exec {
             commandLine "git", "tag", "--points-at", "HEAD"
             workingDir = workDir
             standardOutput = hashOut
@@ -58,7 +72,7 @@ ext.getCommitTag = { workDir="." ->
 ext.getDevCycleTag = { workDir=".", fallback="" ->
     try {
         def hashOut = new ByteArrayOutputStream()
-        exec {
+        execOps.exec {
             commandLine "git", "describe", "--tags", "--match", "cycle-*", "--abbrev=0"
             workingDir = workDir
             standardOutput = hashOut
@@ -72,7 +86,7 @@ ext.getDevCycleTag = { workDir=".", fallback="" ->
 ext.getBranch = { workDir=".", fallback="" ->
     try {
         def hashOut = new ByteArrayOutputStream()
-        exec {
+        execOps.exec {
             commandLine "git", "rev-parse", "--abbrev-ref", "HEAD"
             workingDir = workDir
             standardOutput = hashOut
@@ -116,7 +130,7 @@ ext.InitNode = { workDir ->
     }
 
     if (file("${workDir}/package.json").exists()) {
-        exec {
+        execOps.exec {
             workingDir = workDir
             executable "yarn"
             args "install", "--ignore-platform", "--frozen-lockfile"
@@ -141,7 +155,7 @@ ext.NODE = { ...cmd ->
 
     // any environment starting with '__$' will be defined as global.
     // this is a way send config info to JS code.
-    def res = exec {
+    def res = execOps.exec {
         environment 'WP_BUILD_DIR': wpBuildDir
         environment 'tomcat_home': project.appConfigProps['tomcat_home']
         environment 'BUILD_ENV': project.env
@@ -184,7 +198,7 @@ ext.publishDocs = { docsDir, product ->
         throw new GradleException("ltd-mason-travis is not installed.  Task cannot continue.\"", e)
     }
 
-    def res = exec {
+    def res = execOps.exec {
         environment 'LTD_MASON_BUILD', 'true'
         environment 'LTD_MASON_PRODUCT', product
         environment 'LTD_MASON_AWS_ID', 'AKIAJRVDEID2GE6GLL7Q'
@@ -213,7 +227,7 @@ ext.doExec = { workDir, ...cmd ->
 
     def buff = new ByteArrayOutputStream()
     try {
-        def res = exec {
+        def res = execOps.exec {
             workingDir = workDir
             commandLine cmd
             standardOutput = buff

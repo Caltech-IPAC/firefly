@@ -25,7 +25,7 @@ JavaScript Unit Testing
 
 
 ###### How to run tests:
-    gradle :firefly:jsTest       # run all test suites
+    ./gradlew :firefly:jsTest       # run all test suites
 
 
 ###### Running test with additional options:
@@ -52,7 +52,7 @@ Sample tests: `/firefly/src/firefly/js/tables/__tests__/TableUtil-test.js`
 
 ###### How to debug tests using Chrome DevTool:
 
-    gradle :firefly:jsTestDebug  # run all test in debug mode
+    ./gradlew :firefly:jsTestDebug  # run all test in debug mode
     yarn test-debug pattern      # run all tests matching the given pattern in debug mode
 
 - Using Chrome, goto url `chrome://inspect/`    

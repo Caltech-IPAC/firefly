@@ -21,7 +21,7 @@ task installDeps {
     inputs.file  'yarn.lock'
     outputs.dir  'node_modules'
     doLast {
-        exec {
+        execOps.exec {
             workingDir = projectDir
             executable 'yarn'
             args 'install', '--ignore-platform', '--frozen-lockfile'

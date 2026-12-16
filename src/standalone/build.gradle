@@ -16,12 +16,12 @@ sourceSets {
 
 dependencies {
   implementation ':firefly'
-  implementation 'org.apache.tomcat.embed:tomcat-embed-core:11.0.21'
-  implementation 'org.apache.tomcat.embed:tomcat-embed-websocket:11.0.21'
-  implementation 'org.apache.tomcat.embed:tomcat-embed-jasper:11.0.21'
-  bundled 'org.apache.tomcat.embed:tomcat-embed-core:11.0.21'
-  bundled 'org.apache.tomcat.embed:tomcat-embed-websocket:11.0.21'
-  bundled 'org.apache.tomcat.embed:tomcat-embed-jasper:11.0.21'
+  implementation 'org.apache.tomcat.embed:tomcat-embed-core:11.0.30'
+  implementation 'org.apache.tomcat.embed:tomcat-embed-websocket:11.0.30'
+  implementation 'org.apache.tomcat.embed:tomcat-embed-jasper:11.0.30'
+  bundled 'org.apache.tomcat.embed:tomcat-embed-core:11.0.30'
+  bundled 'org.apache.tomcat.embed:tomcat-embed-websocket:11.0.30'
+  bundled 'org.apache.tomcat.embed:tomcat-embed-jasper:11.0.30'
 }
 
 // sourceSets {
@@ -50,7 +50,7 @@ task stageFiles(type: Copy) {
      into stageTarget
 //      from { fireflyWar.get().archivePath }  // show firefly-1.0.war
      from { fireflyWarFile }
-     from { jar.archivePath }
+     from { jar.archiveFile }
      from configurations.bundled
 
      from("${rootDir}/src/standalone/assets")

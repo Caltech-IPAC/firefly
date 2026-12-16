@@ -58,7 +58,7 @@ Store-connected components (`ValidationField`, `TargetPanel`, `ListBoxInputField
 ### Install dependencies
 
 ```bash
-gradle componentLibrary:installDeps
+./gradlew componentLibrary:installDeps
 ```
 
 Dependencies are installed automatically before any build task, so this step is rarely needed explicitly.
@@ -70,7 +70,7 @@ Dependencies are installed automatically before any build task, so this step is 
 ### 1. Storybook dev server
 
 ```bash
-gradle componentLibrary:dev
+./gradlew componentLibrary:dev
 ```
 
 Starts a live-reload dev server at `http://localhost:6006`. Stories load directly from Firefly source files — no `dist/` build step is needed. Changes to source files or stories are reflected immediately.
@@ -82,13 +82,13 @@ Global properties (browser version targets, build env, etc.) from `config/app.co
 ### 2. Static Storybook build
 
 ```bash
-gradle componentLibrary:buildStories
+./gradlew componentLibrary:buildStories
 ```
 
 Produces a fully self-contained static site in `build/war/component-library/` inside the `:firefly` subproject. To include it in the Firefly WAR file:
 
 ```bash
-gradle firefly:warAll
+./gradlew firefly:warAll
 ```
 
 This runs the full build: `componentLibrary:buildStories` → `war` → `buildJsDoc` → `onlinehelp`.
@@ -98,7 +98,7 @@ This runs the full build: `componentLibrary:buildStories` → `war` → `buildJs
 ### 3. Library build
 
 ```bash
-gradle componentLibrary:buildLib
+./gradlew componentLibrary:buildLib
 ```
 
 Compiles the library into `component-library/dist/` with both ES module (`*.js`) and CommonJS (`*.cjs`) outputs, one chunk per entry point (`index`, `tables`, `charts`, `images`). This is what gets published to npm.
@@ -108,7 +108,7 @@ Compiles the library into `component-library/dist/` with both ES module (`*.js`)
 ### 4. Pack for local testing
 
 ```bash
-gradle componentLibrary:pack
+./gradlew componentLibrary:pack
 ```
 
 Builds the library then produces a tarball at `build/firefly-components.tgz`. Use it to test the built package in a consuming project without publishing:
@@ -129,7 +129,7 @@ yarn add /absolute/path/to/build/firefly-components.tgz
 ### 5. Publish to registry
 
 ```bash
-gradle componentLibrary:publishLib
+./gradlew componentLibrary:publishLib
 ```
 
 Builds the library then publishes to the npm registry in one step. `yarn pack` is not needed before publishing.
@@ -149,7 +149,7 @@ __PROPS__: {
 }
 ```
 
-When running `yarn storybook` or `yarn build` directly (without Gradle), the hardcoded defaults apply. When running via `gradle componentLibrary:dev` or `componentLibrary:buildLib`, values from `app.config` override the defaults.
+When running `yarn storybook` or `yarn build` directly (without Gradle), the hardcoded defaults apply. When running via `./gradlew componentLibrary:dev` or `componentLibrary:buildLib`, values from `app.config` override the defaults.
 
 ---
 

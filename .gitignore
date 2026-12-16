@@ -22,6 +22,8 @@
 build/
 jars/build/
 .gradle/
+# Windows wrapper script: not used here, and `gradlew wrapper` regenerates it on upgrades
+/gradlew.bat
 .env
 
 

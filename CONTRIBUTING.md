@@ -27,8 +27,8 @@ Due to the rapid pace of development and limited resources, Firefly's documentat
 
 You can see the Firefly JS docs at http://localhost:8080/firefly/docs/js/index.html if you have built them locally, as follows:
 ```shell
-gradle firefly:buildJsDoc
-gradle firefly:buildAndDeploy
+./gradlew firefly:buildJsDoc
+./gradlew firefly:buildAndDeploy
 ```
 
 After editing the markdown or source files, build the docs again to check if your changes render correctly. Then you can submit your changes to us by making a patch as described in the next section.
