@@ -300,8 +300,11 @@ function SaveBtn({chartId}) {
 }
 
 function FiltersBtn({chartId}) {
-    const tbl_id = getTblIdFromChart(chartId);
-    const {tbl_ui_id} = getTableUiByTblId(tbl_id) || {};
+    // subscribed: read during render, the React Compiler would keep the first active trace's table
+    const {tbl_id, tbl_ui_id} = useStoreConnector(() => {
+        const tbl_id = getTblIdFromChart(chartId);
+        return {tbl_id, tbl_ui_id: getTableUiByTblId(tbl_id)?.tbl_ui_id};
+    }, [chartId]);
     if (tbl_id && tbl_ui_id) {
         return <FilterButton onClick={() => showFilterDialog(tbl_id, tbl_ui_id)}/>;
     } else {
@@ -351,14 +354,12 @@ function ExpandBtn({chartId} ){
 }
 
 export function ActiveTraceSelect({sx={}, chartId, activeTrace}) {
-    const {data} = getChartData(chartId) || [];
-    if (!data || data.length < 2) return null;
+    // subscribed: read during render, the React Compiler would keep the old names after a trace is renamed
+    const traceNames = useStoreConnector(() => getChartData(chartId)?.data?.map((trace, idx) => get(trace, 'name', `trace ${idx}`)), [chartId]);
+    if (!traceNames || traceNames.length < 2) return null;
 
     return (<ListBoxInputFieldView value={activeTrace}
-                                   options={data.map((trace, idx) => {
-                                       const option = get(trace, 'name', `trace ${idx}`);
-                                       return {label: option, value: idx};
-                                   })}
+                                   options={traceNames.map((name, idx) => ({label: name, value: idx}))}
                                    onChange={(e, newValue) => dispatchSetActiveTrace({chartId, activeTrace: newValue})}
                                    sx={sx}
                                    slotProps={{input: {size: 'sm'}}}

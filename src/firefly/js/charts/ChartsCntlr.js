@@ -821,8 +821,9 @@ function reduceUI(state={}, action={}) {
         case (CHART_UI_EXPANDED) :
             return updateSet(state, 'expanded', action.payload);
         case (CHART_REMOVE) :
+            // keep the expanded viewer and its saved layout: the viewer may still hold other charts
             if (get(action.payload, 'chartId') === get(getExpandedChartProps(), 'chartId')) {
-                return omit(state, 'expanded');
+                return updateSet(state, 'expanded', omit(state.expanded, 'chartId'));
             }
             return state;
         default:

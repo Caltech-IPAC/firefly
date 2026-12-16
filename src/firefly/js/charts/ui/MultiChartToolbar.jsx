@@ -14,6 +14,7 @@ import {isSpectrum} from '../ChartUtil.js';
 import {dispatchChangeViewerLayout, dispatchUpdateCustom, getViewerItemIds, getViewer, getLayoutType, getMultiViewRoot} from '../../visualize/MultiViewCntlr.js';
 
 import {PagingControl} from '../../visualize/iv/ExpandedTools.jsx';
+import {useStoreConnector} from '../../ui/SimpleComponent.jsx';
 import {ChartToolbar} from './ChartPanel';
 import {CloseButton} from '../../ui/CloseButton';
 import {closeExpandedChart} from 'firefly/charts/ui/ChartsContainer.jsx';
@@ -125,7 +126,9 @@ const MultiChartStd = ({viewerId, layoutType, activeItemId}) => {
 
 
 const MultiChartExt = ({viewerId, layoutType, activeItemId}) => {
-    const viewerItemIds = getViewerItemIds(getMultiViewRoot(), viewerId);
+    // subscribed: read from getMultiViewRoot() during render, the React Compiler would keep the first items and layout
+    const viewer = useStoreConnector(() => getViewer(getMultiViewRoot(), viewerId), [viewerId]);
+    const viewerItemIds = viewer?.itemIdAry ?? [];
 
     if (viewerItemIds.length < 2) {
         return null;
@@ -144,7 +147,7 @@ const MultiChartExt = ({viewerId, layoutType, activeItemId}) => {
             </Typography>
             <Stack direction='row' sx={{whiteSpace:'nowrap'}}>
                 <Stack direction='row'>
-                    <DisplayTypeButtonGroup {...{value:getViewer(getMultiViewRoot(), viewerId)?.layout ?? 'single',
+                    <DisplayTypeButtonGroup {...{value:viewer?.layout ?? 'single',
                         config:[
                             { value:'single', title:'Show single chart',
                                 onClick: () => dispatchChangeViewerLayout(viewerId,'single')

@@ -37,6 +37,8 @@ const xYTblKey= 'xyplots | tables';
 export const TriViewPanel= memo(( {showViewsSwitch=true, leftButtons, centerButtons, rightButtons} ) => {
     const {landingPage,initLoadingMessage,apiHandlesExpanded=false}= useContext(AppPropertiesCtx);
     const state= useStoreConnector(() => pick(getLayouInfo(), stateKeys));
+    // subscribed, not read in makeExpandedChart: the React Compiler would keep the first expanded chart's viewer
+    const {expandedViewerId, chartId:expandedChartId}= useStoreConnector(() => getExpandedChartProps());
     const {title, mode, showTables, showImages, showXyPlots, images={}, coverageSide=LEFT, initLoadCompleted} = state;
     const {expanded, standard=triViewKey, closeable} = mode ?? {};
     const content = {};
@@ -62,7 +64,7 @@ export const TriViewPanel= memo(( {showViewsSwitch=true, leftButtons, centerButt
     }
     // expanded chart - a separate slot to the right side panel above; ResultsPanel renders one or the other,
     // and the expanded chart may come from a viewer the right side panel does not contain (a data product chart)
-    if (expanded===LO_VIEW.xyPlots) content.xyPlot = makeExpandedChart(closeable);
+    if (expanded===LO_VIEW.xyPlots) content.xyPlot = makeExpandedChart({closeable, expandedViewerId, chartId:expandedChartId});
 
     const renderTables= showTables && currLayoutMode?.includes('tables');
     if (renderTables) {
@@ -161,8 +163,7 @@ function RightSide({closeable, showXyPlots, showMeta, showFits, dataProductTable
 
 // pick the panel matching the viewer from which the chart was expanded - the active and pinned viewers have
 // dedicated panels, any other viewer is rendered directly by its viewerId
-function makeExpandedChart(closeable) {
-    const {expandedViewerId, chartId} = getExpandedChartProps();
+function makeExpandedChart({closeable, expandedViewerId, chartId}) {
     if (expandedViewerId === PINNED_CHART_VIEWER_ID) {
         return makePinnedChartTab({chartExpandedMode: true, closeable});
     }

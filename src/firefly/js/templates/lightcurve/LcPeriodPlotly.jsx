@@ -3,7 +3,7 @@
  */
 
 import {Box, Button, Card, Chip, Divider, FormLabel, Stack, Typography} from '@mui/joy';
-import React, {PureComponent, useContext} from 'react';
+import React, {PureComponent} from 'react';
 import PropTypes from 'prop-types';
 
 import {get, set,  pick,  debounce} from 'lodash';
@@ -11,7 +11,7 @@ import {flux} from '../../core/ReduxFlux.js';
 import CompleteButton from '../../ui/CompleteButton.jsx';
 import HelpIcon from '../../ui/HelpIcon.jsx';
 import {RangeSlider}  from '../../ui/RangeSlider.jsx';
-import {FieldGroup, FieldGroupCtx} from '../../ui/FieldGroup.jsx';
+import {FieldGroup} from '../../ui/FieldGroup.jsx';
 import {useStoreConnector} from '../../ui/SimpleComponent.jsx';
 import {ValidationField} from '../../ui/ValidationField.jsx';
 import {showInfoPopup, INFO_POPUP} from '../../ui/PopupUtil.jsx';
@@ -583,7 +583,9 @@ class LcPFOptionsBox extends PureComponent {
  */
 
 function LcPFOptions({fields}) {
-    const {getVal} = useContext(FieldGroupCtx);
+    // read from the fields prop (kept current by LcPFOptionsBox), not FieldGroupCtx getVal: getVal never changes,
+    // so the React Compiler would keep the first values and the slider would not follow the period
+    const getVal = (key) => fields?.[key]?.value;
     const peridogramTbl= useStoreConnector(() => getTblById(LC.PERIODOGRAM_TABLE));
     if (!fields) return <span />;   // when there is no field defined in the beginning
 

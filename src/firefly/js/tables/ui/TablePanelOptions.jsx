@@ -43,7 +43,8 @@ export function TablePanelOptions({tbl_ui_id, tbl_id, onChange, onOptionReset, c
     const showTblPrefMsg = getTblPrefKey(tbl_ui_id) && allowColumnSelection;
     const showAdvFilter = !isClientTable(tbl_id) && slotProps?.advFilterTab?.component !== null;
     const showColumnOpt = slotProps?.columnOptTab?.component !== null;
-    const {sql=''} = getSqlFilter(tbl_id);
+    // subscribed: read during render, the React Compiler would keep the first filter until the dialog reopens
+    const sql = useStoreConnector(() => getSqlFilter(tbl_id).sql ?? '', [tbl_id]);
 
     const advFilterName = 'Advanced Filter';
     const advFilterLabel = () => {
@@ -357,11 +358,10 @@ function getActiveInput(data, rowIdx, tbl_ui_id) {
  * @return Custom cell renderer for 'name' column
  */
 function makeNameRenderer(tbl_id, tbl_ui_id, cmt_tbl_ui_id) {
-    const tableModel = getTblById(tbl_id);
-
     return ({cellInfo}) => {
         const {value} = cellInfo;
-        const c = getColumn(tableModel, value);
+        // read per cell render: the React Compiler creates this renderer once per table, so a model captured here goes stale after a column edit
+        const c = getColumn(getTblById(tbl_id), value);
         const editCol = () => {
             const onChange = () => {
                 // because we always rebuild the column table, it will be sorted ascending.  so, scroll to the bottom for derived columns.

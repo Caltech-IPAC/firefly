@@ -151,21 +151,22 @@ function getContrast(plot) {
 }
 
 export function ColorStretchLockButton({allowPopout=false, sx={}}) {
-    const overlayColorLocked= useStoreConnector( () => {
+    // the active plot id is subscribed too: read during render, the React Compiler would keep the first image,
+    // so a click would lock or unlock that image instead of the active one
+    const {plotId, overlayColorLocked}= useStoreConnector( () => {
         const {pv}= currentP();
-        return pv ? hasOverlayColorLock(pv,findPlotGroup(pv?.plotGroupId,visRoot().plotGroupAry)) : false;
+        return {plotId: pv?.plotId,
+            overlayColorLocked: pv ? hasOverlayColorLock(pv,findPlotGroup(pv?.plotGroupId,visRoot().plotGroupAry)) : false};
     } );
-    const {pv}= currentP();
     return (
-        <ToolbarButton plotView={pv}
-                       sx={allowPopout? {mt:-2.5, width:.85, ...sx} : sx}
+        <ToolbarButton sx={allowPopout? {mt:-2.5, width:.85, ...sx} : sx}
                        hasCheckBox={true}
                        checkBoxOn={overlayColorLocked}
                        CheckboxOnIcon={<LockIcon sx={{pt: 1/4}}/>}
                        CheckboxOffIcon={<LockOpenOutlinedIcon sx={{pt: 1/4}}/>}
                        text={ overlayColorLocked? 'Color, stretch & overlays locked' : 'Color, stretch & overlays unlocked' }
                        tip='Lock all images for color changes and overlays.'
-                       onClick={() => dispatchOverlayColorLocking(pv.plotId,!overlayColorLocked)} />
+                       onClick={() => dispatchOverlayColorLocking(plotId,!overlayColorLocked)} />
     );
 }
 

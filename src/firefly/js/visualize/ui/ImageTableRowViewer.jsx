@@ -259,6 +259,10 @@ function Toolbar({viewerId, tableId:tbl_id, closeFunc=null, maxImageCnt, default
                      defaultCutoutSizeAS}) {
 
     const {current:matchInit} = useRef({wcsMatchInitDone:false});
+    // subscribed: read during render, the React Compiler would keep the first table (stale sort note)
+    // and the first cutout preference (button would not switch to 'Off')
+    const table= useStoreConnector(() => getTblById(tbl_id), [tbl_id]);
+    const preferCutout= useStoreConnector(() => getPreferCutout(viewerId, tbl_id), [viewerId, tbl_id]);
 
     useEffect(()=>{
         if (matchInit.wcsMatchInitDone) return;
@@ -300,14 +304,14 @@ function Toolbar({viewerId, tableId:tbl_id, closeFunc=null, maxImageCnt, default
                 {defaultCutoutSizeAS &&
                     <CutoutButton {...{
                         dataProductsComponentKey:viewerId,
-                        activeTable:getTblById(tbl_id),
+                        activeTable:table,
                         serDef:undefined,
                         enableCutoutFullSwitching:true,
-                        cutoutMode: getPreferCutout(viewerId, tbl_id) ? SHOWING_CUTOUT : SHOWING_FULL,
+                        cutoutMode: preferCutout ? SHOWING_CUTOUT : SHOWING_FULL,
                         overrideCutoutWpt:cutoutWpt,
                     }}/>
                 }
-                <SortDirFeedback table={getTblById(tbl_id)}/>
+                <SortDirFeedback table={table}/>
                 {wcsMatch}
                 <VisMiniToolbar sx={{width:'auto'}}/>
             </Stack>
@@ -323,7 +327,7 @@ function SortDirFeedback({table})  {
     const dirStr= sInfo.direction===SORT_ASC ? 'ascending' : 'descending';
     return (
         <Typography level='body-sm'>
-            {`Sorted by column: ${sInfo.sortColumns.join(',')}  ${dirStr}`};
+            {`Sorted by column: ${sInfo.sortColumns.join(',')}  ${dirStr}`}
         </Typography>
     );
 }
