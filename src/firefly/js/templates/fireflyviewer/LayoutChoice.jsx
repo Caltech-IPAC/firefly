@@ -79,7 +79,8 @@ export function LayoutChoiceLayoutVisual({closeSideBar}) {
 
     const {showCoverage} = images;
     const coverageRight= showCoverage && coverageSide===RIGHT;
-    const currLayoutMode= getLayouInfo()?.mode?.standard?.toString() ?? triViewKey;
+    // from the subscribed mode: a second getLayouInfo() read here is cached by the React Compiler and goes stale
+    const currLayoutMode= mode?.standard?.toString() ?? triViewKey;
     const isTriViewPossible = (showImages||showCoverage) && showXyPlots && showTables;
 
     if (mode?.expanded && mode.expanded!==LO_VIEW.none) {
@@ -226,11 +227,11 @@ export function LayoutChoice({closeSideBar, haveResults}) {
     const state= useStoreConnector(() => pick(getLayouInfo(), stateKeys));
     if (!haveResults) return <div/>;
 
-    const {showTables, showImages, showXyPlots, images={}, coverageSide=LEFT} = state;
+    const {mode, showTables, showImages, showXyPlots, images={}, coverageSide=LEFT} = state;
     const {showCoverage} = images;
     const coverageRight= showCoverage && coverageSide===RIGHT;
     const coverageLeft= showCoverage && coverageSide===LEFT;
-    const currLayoutMode= getLayouInfo()?.mode?.standard?.toString() ?? triViewKey;
+    const currLayoutMode= mode?.standard?.toString() ?? triViewKey;      // subscribed mode, see LayoutChoiceLayoutVisual
     const isTriViewPossible = (showImages||coverageLeft) && (showXyPlots||coverageRight) && showTables;
 
     const covSideOptions= getCovSideOptions(currLayoutMode, showImages);

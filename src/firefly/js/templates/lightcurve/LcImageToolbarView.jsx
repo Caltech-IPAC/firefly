@@ -18,14 +18,19 @@ import {CloseButton} from '../../ui/CloseButton.jsx';
 import {getTblById} from '../../tables/TableUtil.js';
 import {SortInfo, SORT_ASC, SORT_DESC, UNSORTED} from '../../tables/SortInfo.js';
 import {VisMiniToolbar} from 'firefly/visualize/ui/VisMiniToolbar.jsx';
+import {useStoreConnector} from '../../ui/SimpleComponent.jsx';
 
 
 
 export function LcImageToolbarView({viewerId, tableId, closeFunc=null}) {
+    // subscribed: read during render, the React Compiler would keep the first count, match state and sort text
+    const layoutCount= useStoreConnector(() => getLayoutDetails(getMultiViewRoot(), viewerId)?.count, [viewerId]);
+    const isTargetMatch= useStoreConnector(() => visRoot().wcsMatchType===WcsMatchType.Target);
+    const sortInfoText= useStoreConnector(() => getSortInfo(tableId), [tableId]);
     const converter = getConverterData();
     if (!converter) { return null; }
 
-    const count= getLayoutDetails(getMultiViewRoot(), viewerId)?.count ?? converter.defaultImageCount;
+    const count= layoutCount ?? converter.defaultImageCount;
 
     const options= [];
     for(let i= 1; (i<=LC.MAX_IMAGE_CNT); i+=2) {
@@ -44,9 +49,9 @@ export function LcImageToolbarView({viewerId, tableId, closeFunc=null}) {
                                               orientation='horizontal'
                                               onChange={(ev) => changeSize(viewerId, ev.target.value)} />
                 </Stack>
-                <Typography level='body-sm'>{ getSortInfo(tableId) } </Typography>
+                <Typography level='body-sm'>{ sortInfoText } </Typography>
                 <Switch size='sm' sx={{alignSelf:'center', pr:1, pl:3}}
-                        checked={visRoot().wcsMatchType===WcsMatchType.Target}
+                        checked={isTargetMatch}
                         onChange={(ev) => wcsMatchTarget(ev.target.checked, visRoot().activePlotId)}
                         endDecorator={'Target Match'} />
                 <VisMiniToolbar sx={{width:350}}/>

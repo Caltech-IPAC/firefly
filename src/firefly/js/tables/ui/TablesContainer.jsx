@@ -4,7 +4,7 @@
 
 import React, {useEffect} from 'react';
 import PropTypes from 'prop-types';
-import {isEmpty, get, union} from 'lodash';
+import {isEmpty, get} from 'lodash';
 
 import * as TblUtil from '../TableUtil.js';
 import {TablePanel} from './TablePanel.jsx';
@@ -18,7 +18,7 @@ import {CloseButton} from '../../ui/CloseButton.jsx';
 
 import {Logger} from '../../util/Logger.js';
 import {useStoreConnector} from '../../ui/SimpleComponent.jsx';
-import {getTableUiById, getTableUiByTblId, getTblIdsByGroup} from '../TableUtil.js';
+import {getTableUiById} from '../TableUtil.js';
 
 const logger = Logger('Tables').tag('TablesContainer');
 
@@ -30,21 +30,30 @@ export function TablesContainer(props) {
 
     const tables = useStoreConnector(() => TblUtil.getTableGroup(tbl_group)?.tables);
     const active = useStoreConnector(() => TblUtil.getTableGroup(tbl_group)?.active);
-    useStoreConnector((lastTitles) => {// force a rerender if any title ui changes
-        const titles= getTblIdsByGroup().map( (tbl_id) => getTableUiByTblId(tbl_id)?.title);
-        if (!lastTitles) return titles;
-        return (union(titles,lastTitles).length === titles?.length) ? lastTitles : titles;
-    });
+    // tab titles and color swatches live in each table's ui state; subscribed here and passed down so the
+    // React Compiler, which caches the tabs on their props, re-renders them when a title or overlay color changes
+    const tabTitles = useStoreConnector(() => getTabUiValues(tbl_group, 'title'), [tbl_group]);
+    const tabColors = useStoreConnector(() => getTabUiValues(tbl_group, 'color'), [tbl_group]);
 
     logger.debug('render... tbl_group: ' + tbl_group);
 
     if (expandedMode) {
-        return <ExpandedView {...{active, tables, tableOptions, expandedMode, closeable, tbl_group, forceSingleTableAsTab}} />;
+        return <ExpandedView {...{active, tables, tableOptions, expandedMode, closeable, tbl_group, forceSingleTableAsTab, tabTitles, tabColors}} />;
     } else {
         return isEmpty(tables)
             ? <div/>
-            : <StandardView {...{active, tables, tableOptions, expandedMode, tbl_group, forceSingleTableAsTab, style, sx}} />;
+            : <StandardView {...{active, tables, tableOptions, expandedMode, tbl_group, forceSingleTableAsTab, style, sx, tabTitles, tabColors}} />;
     }
+}
+
+/**
+ * @param {string} tbl_group
+ * @param {string} key  a table ui property, e.g. 'title' or 'color'
+ * @return {object} the property for each table in the group, keyed by tbl_id
+ */
+function getTabUiValues(tbl_group, key) {
+    const tables = TblUtil.getTableGroup(tbl_group)?.tables ?? {};
+    return Object.fromEntries(Object.values(tables).map(({tbl_id, tbl_ui_id}) => [tbl_id, getTableUiById(tbl_ui_id)?.[key]]));
 }
 
 TablesContainer.propTypes = {
@@ -80,7 +89,7 @@ function ExpandedView(props) {
 
 
 function StandardView(props) {
-    const {tables, tableOptions, expandedMode, active, tbl_group, forceSingleTableAsTab, style={}, sx} = props;
+    const {tables, tableOptions, expandedMode, active, tbl_group, forceSingleTableAsTab, style={}, sx, tabTitles, tabColors} = props;
 
     const onTabSelect = (tbl_id) => {
         tbl_id && dispatchActiveTableChanged(tbl_id, tbl_group);
@@ -93,7 +102,7 @@ function StandardView(props) {
         return (
             <TabPanel key={uid} style={style} sx={sx} value={active}
                       onTabSelect={onTabSelect} resizable={true} showOpenTabs={true}>
-                {tablesAsTab(tables, tableOptions, expandedMode)}
+                {tablesAsTab({tables, tableOptions, expandedMode, tabTitles, tabColors})}
             </TabPanel>
         );
     }
@@ -109,11 +118,12 @@ function SingleTable({table, tableOptions, expandedMode}) {
     );
 }
 
-function tablesAsTab(tables, tableOptions, expandedMode) {
+function tablesAsTab({tables, tableOptions, expandedMode, tabTitles, tabColors}) {
     return tables &&
         Object.keys(tables).map( (key) => {
             const {tbl_id, removable, tbl_ui_id, options:inOptions={}, title:titleStr} = tables[key];
-            const {title:titleUI, color} = getTableUiById(tbl_ui_id) || {};
+            const titleUI = tabTitles?.[tbl_id];
+            const color = tabColors?.[tbl_id];
             const options = {...inOptions, ...tableOptions};
             const onTabRemove = () => {
                 dispatchTableRemove(tbl_id);

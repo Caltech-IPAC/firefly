@@ -82,11 +82,6 @@ export function getGatorProtoServiceLabel(serviceUrl) {
     return (serviceUrl && (gpOps.find( (e) => e.value===serviceUrl)?.label)) || '';
 }
 
-export function getGatorProtoService(serviceUrl) {
-    const gpOps= getGatorProtoServices();
-    return serviceUrl && gpOps.find( (e) => e.value===serviceUrl);
-}
-
 
 export function getGatorProtoServicesByName(nameList) {
     const services= makeServices();

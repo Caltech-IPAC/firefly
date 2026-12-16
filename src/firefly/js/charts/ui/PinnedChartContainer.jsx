@@ -248,8 +248,9 @@ export const ShowTable = ({viewerId, tbl_group}) => {
 
 export const ToggleLayout = () => {
 
-    const {sideBySide=false} = getComponentState(PINNED_CHART_VIEWER_ID);
-    const canToggle =  getViewerItemIds(getMultiViewRoot(), PINNED_CHART_VIEWER_ID)?.length > 0;
+    // subscribed: read during render, the React Compiler would keep the first label and visibility
+    const sideBySide = useStoreConnector(() => getComponentState(PINNED_CHART_VIEWER_ID)?.sideBySide ?? false);
+    const canToggle = useStoreConnector(() => getViewerItemIds(getMultiViewRoot(), PINNED_CHART_VIEWER_ID)?.length > 0);
     const [modeLabel, modeTitle] = sideBySide ? ['As Tabs', 'Switch to tabs layout'] : ['Side-By-Side', 'Switch to Side-By-Side layout'];
 
     return canToggle &&
@@ -319,7 +320,8 @@ export const PinnedChartPanel = (props) => {
     }
 
     const deletable = viewer.itemIdAry.length > 1;                  // if there are more than 1 chart in the viewer, they should be deletable by default
-    const layoutType= getLayoutType(getMultiViewRoot(), viewerId);
+    // from the subscribed viewer: with getMultiViewRoot() the React Compiler computes it only once
+    const layoutType= getLayoutType([viewer], viewerId);
 
     const onChartSelect = (ev,chartId) => {
         if (chartId !== activeItemId) {

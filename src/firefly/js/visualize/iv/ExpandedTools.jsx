@@ -54,7 +54,9 @@ function getState() {
 export function ExpandedTools({closeFunc}) {
 
     const {expandedMode,activePlotId, singleAutoPlay, plotViewAry}= useStoreConnector(getState);
-    const viewer= getViewer(getMultiViewRoot(), viewerId);
+    // subscribed: read during render, the React Compiler would keep the first scroll state and item list
+    const viewer= useStoreConnector(() => getViewer(getMultiViewRoot(), viewerId));
+    const expandedItemIds= useStoreConnector(() => getExpandedViewerItemIds(getMultiViewRoot()));
     const scroll= viewer?.scroll ?? false;
     const plotIdAry= viewer.itemIdAry;
     const single= plotViewAry?.length===1;
@@ -78,7 +80,7 @@ export function ExpandedTools({closeFunc}) {
                             }
                             {createOptions(expandedMode,singleAutoPlay, plotIdAry)}
                             <PagingControl
-                                viewerItemIds={getExpandedViewerItemIds(getMultiViewRoot())}
+                                viewerItemIds={expandedItemIds}
                                 activeItemId={activePlotId}
                                 isPagingMode={expandedMode===ExpandType.SINGLE}
                                 getItemTitle={getPlotTitle}
@@ -125,8 +127,9 @@ export const ViewerScroll= ({viewerId,count,checked}) => (
 
 
 function WhichView({expandedMode}) {
-    const showViewButtons= getExpandedViewerItemIds(getMultiViewRoot()).length>1 ||
-                 getViewerItemIds(getMultiViewRoot(),EXPANDED_MODE_RESERVED+HIDDEN).length>0;
+    // subscribed: read during render, the React Compiler would keep the first answer
+    const showViewButtons= useStoreConnector(() => getExpandedViewerItemIds(getMultiViewRoot()).length>1 ||
+                 getViewerItemIds(getMultiViewRoot(),EXPANDED_MODE_RESERVED+HIDDEN).length>0);
         
     const value= expandedMode===ExpandType.SINGLE ? 'one' : 'grid';
     return (

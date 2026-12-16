@@ -20,19 +20,22 @@ import {DisplayTypeButtonGroup, ThreeColor} from './Buttons.jsx';
 import {showColorBandChooserPopup} from './ColorBandChooserPopup.jsx';
 import {ImagePager} from './ImagePager.jsx';
 import {VisMiniToolbar} from 'firefly/visualize/ui/VisMiniToolbar.jsx';
+import {useStoreConnector} from '../../ui/SimpleComponent.jsx';
 
 export function ImageMetaDataToolbarView({viewerId, viewerPlotIds=[], layoutType, factoryKey, serDef,
                                              enableCutout, pixelBasedCutout,enableCutoutFullSwitching,
                                              cutoutToFullWarning, containerElement,
                                           activeTable, makeDataProductsConverter, makeDropDown}) {
 
+    // subscribed: read during render, the React Compiler would keep the first viewer layout, scroll state and layout detail
+    const viewer= useStoreConnector(() => getViewer(getMultiViewRoot(), viewerId), [viewerId]) ?? {scroll:false};
+    const layoutDetail= useStoreConnector(() => getLayoutDetails(getMultiViewRoot(), viewerId, activeTable?.tbl_id),
+        [viewerId, activeTable?.tbl_id]);
     const converter= makeDataProductsConverter(activeTable,factoryKey) || {};
     const {canGrid, hasRelatedBands, converterId, maxPlots, threeColor, dataProductsComponentKey}= converter ?? {};
 
     if (!converter) return <div/>;
 
-    const viewer= getViewer(getMultiViewRoot(), viewerId) ?? {scroll:false};
-    const layoutDetail= getLayoutDetails(getMultiViewRoot(), viewerId, activeTable?.tbl_id);
 
 
 
