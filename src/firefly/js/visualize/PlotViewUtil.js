@@ -19,6 +19,8 @@ import {
 } from './WebPlotAnalysis';
 import {getPlotGroupById} from './PlotGroup.js';
 import {makeTransform} from './PlotTransformUtils.js';
+import {PlotAttribute} from './PlotAttribute.js';
+import PlotState, {Operation} from './PlotState.js';
 import {makeDevicePt, makeImagePt, makeWorldPt, pointEquals} from './Point.js';
 import {getWavelength} from './projection/Wavelength.js';
 import {removeRawData} from './rawData/RawDataCache.js';
@@ -238,6 +240,19 @@ export function isThreeColor(plotOrPv) {
     if (!plotOrPv) return false;
     const plot= isPlotView(plotOrPv) ? primePlot(plotOrPv) : plotOrPv;
     return Boolean(plot?.plotState.isThreeColor());
+}
+
+/**
+ * Get the plot state of the image the plot was first made from. After a crop the plot state is the cropped image's,
+ * so the crop saves the state from before it in an attribute. The server finds the files from the state.
+ * @param {WebPlot} plot
+ * @return {PlotState}
+ */
+export function getOriginalPlotState(plot) {
+    const {plotState, attributes}= plot;
+    // attributes can be copied to a plot that is not cropped, for example by converting to HiPS and back
+    const preCropState= plotState.hasOperation(Operation.CROP) && attributes?.[PlotAttribute.PRE_CROP_STATE];
+    return preCropState ? PlotState.parse(preCropState) : plotState;
 }
 
 /**

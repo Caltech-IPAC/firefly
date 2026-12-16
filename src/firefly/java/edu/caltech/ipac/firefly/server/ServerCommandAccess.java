@@ -49,6 +49,8 @@ public class ServerCommandAccess {
         _cmdMap.put(ServerParams.STAT,                  new VisServerCommands.AreaStat());
         _cmdMap.put(ServerParams.GET_BYTE_DATA,         new VisServerCommands.ByteAryCmd());
         _cmdMap.put(ServerParams.FITS_EXTRACTION,       new VisServerCommands.ExtractionCmd());
+        _cmdMap.put(ServerParams.ASDF_YAML,             new VisServerCommands.AsdfYamlCmd());
+        _cmdMap.put(ServerParams.ORIGINAL_IMAGE_FILE,   new VisServerCommands.OriginalImageFileCmd());
         _cmdMap.put(ServerParams.DS9_REGION,            new VisServerCommands.DS9Region());
         _cmdMap.put(ServerParams.SAVE_DS9_REGION,       new VisServerCommands.SaveDS9Region());
         _cmdMap.put(ServerParams.GET_IMAGE_MASTER_DATA, new VisServerCommands.GetMasterImageData());

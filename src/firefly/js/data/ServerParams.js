@@ -169,6 +169,8 @@ export const ServerParams = {
         GET_FLOAT_DATA: 'getFloatData',
         GET_BYTE_DATA: 'getStretchedByteData',
         FITS_EXTRACTION: 'fitsExtraction',
+        ASDF_YAML: 'asdfYaml',
+    ORIGINAL_IMAGE_FILE: 'originalImageFile',
         BACK_TO_URL: 'backToUrl',
         VIS_PUSH_ALIVE_CHECK: 'pushAliveCheck',
         VIS_PUSH_ALIVE_COUNT: 'pushAliveCount',

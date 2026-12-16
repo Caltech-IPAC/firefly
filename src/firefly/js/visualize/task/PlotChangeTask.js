@@ -7,7 +7,7 @@ import {logger} from '../../util/Logger.js';
 import {dispatchMarkOutOfMemory, dispatchWcsMatch} from '../ImagePlotDispatch';
 import {
     primePlot, getPlotViewById, operateOnOthersInOverlayColorGroup, getPlotStateAry,
-    isThreeColor, findPlot, getOverlayById, currentP,
+    isThreeColor, findPlot, getOverlayById, currentP, getOriginalPlotState,
 } from '../PlotViewUtil.js';
 import {callCrop} from '../../rpc/PlotServicesJson.js';
 import {
@@ -23,6 +23,7 @@ import {isOutOfMemoryInWorker, loadInitialStretchData, queueChangeLocalRawDataCo
 import {dispatchAddWorkingTask} from '../../core/AppDataCntlr.js';
 import {Band} from '../Band.js';
 import {makeCubeCtxAry, populateFromHeader} from 'firefly/visualize/task/CreateTaskUtil.js';
+import {visRoot} from '../VisStoreRoots.js';
 import {parseAnyPt} from 'firefly/visualize/Point';
 
 
@@ -286,11 +287,8 @@ function processPlotReplace(dispatcher, result, pv, makeSuccessAction, makeFailA
             const {PlotCreateHeader:plotCreateHeader, PlotCreate:plotCreate}=resultAry[0].data;
             populateFromHeader(plotCreateHeader, plotCreate);
             const cubeCtxAry= makeCubeCtxAry(plotCreate);
-            let plotAry = plotCreate.map((pc,idx) => makeCroppedPlot(pc, plotCreateHeader, pv, cubeCtxAry[idx]));
-            if (plotAry.length===1 && pv.plots.length>1) {
-                const newP= plotAry[0];
-                plotAry= pv.plots.map( (p,idx) => idx===pv.primeIdx ? newP : p);
-            }
+            const croppedPlotAry = plotCreate.map((pc,idx) => makeCroppedPlot(pc, plotCreateHeader, pv, cubeCtxAry[idx]));
+            const plotAry= addOtherPlots(pv, croppedPlotAry);
 
             const existingOverlayPlotViews = pv.overlayPlotViews.filter((opv) => opv.plot);
             const overlayPlotViews = [];
@@ -309,6 +307,20 @@ function processPlotReplace(dispatcher, result, pv, makeSuccessAction, makeFailA
         }
     }
     if (!successSent) dispatcher( makeFailAction(pv.plotId));
+}
+
+/**
+ * When one image of several was replaced, put it with the others
+ * @param {PlotView} pv - the PlotView when the change was requested
+ * @param {Array.<WebPlot>} newPlotAry
+ * @return {Array.<WebPlot>}
+ */
+export function addOtherPlots(pv, newPlotAry) {
+    if (newPlotAry.length!==1 || pv.plots.length<=1) return newPlotAry;
+    // the others from the store, not from pv: they changed while the server worked, for example their selection was removed
+    const storePlots= getPlotViewById(visRoot(), pv.plotId)?.plots;
+    const currentPlots= storePlots?.length===pv.plots.length ? storePlots : pv.plots;
+    return currentPlots.map( (p,idx) => idx===pv.primeIdx ? newPlotAry[0] : p);
 }
 
 function getResultAry(result) {
@@ -331,7 +343,9 @@ function makeCroppedPlot(pc,plotCreateHeader, pv, cubeCtx) {
         attributes:{...oldPlot.attributes,
             [PlotAttribute.IMAGE_BOUNDS_SELECTION]:undefined,
             [PlotAttribute.SELECTION]: undefined,
-            [PlotAttribute.SELECTION_SOURCE]: undefined
+            [PlotAttribute.SELECTION_SOURCE]: undefined,
+            // from the first plot when this one was cropped already
+            [PlotAttribute.PRE_CROP_STATE]: getOriginalPlotState(oldPlot).toJson()
         },
     });
     plot.title= oldPlot.title;

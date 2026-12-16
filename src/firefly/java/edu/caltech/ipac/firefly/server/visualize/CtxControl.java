@@ -57,6 +57,32 @@ public class CtxControl {
         }
     }
 
+    /**
+     * Get the file a plot was made from, recreating the plot if it was removed from the server.
+     * confirmFiles only checks the working files, which are enough for most calls. The original is a different file
+     * when the working file was made from it, for example from an ASDF or compressed FITS file, so check it too.
+     * <p>
+     * The original can be removed while the working file still exists, because the cleanup removes files by
+     * modification time and the working file is written again on every read of the original that misses the memory
+     * cache, while the original is not touched. For example, a URL image plotted again later: the shared file cache
+     * returns the downloaded original as is, and the working file next to it is written again. The original can then
+     * be hours or days older than its working file.
+     * @param state the plot state. Recreating the plot fetches the files again but does not change the file names, so
+     *              this only recovers a file that is fetched to the same place, such as a URL download.
+     * @param band the band of the file
+     * @return the original file, always readable
+     * @throws FailedRequestException if the file is gone and can't be retrieved, for example an old upload
+     */
+    public static File getConfirmedOriginalFile(PlotState state, Band band) throws FailedRequestException {
+        confirmFiles(state);
+        if (!isReadable(PlotStateUtil.getOriginalFile(state, band))) revalidatePlot(state, true);
+        File originalFile= PlotStateUtil.getOriginalFile(state, band);
+        if (!isReadable(originalFile)) throw new FailedRequestException("The original file is not available on the server");
+        return originalFile;
+    }
+
+    private static boolean isReadable(File file) { return file!=null && file.canRead(); }
+
     private static boolean isFitsFilesMissing(PlotState state) {
         return state.isThreeColor() ?
                 Arrays.stream(state.getBands())

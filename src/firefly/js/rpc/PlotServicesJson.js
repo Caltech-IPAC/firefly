@@ -204,6 +204,28 @@ export function callGetImageMasterData(imageSources, projectSortOrder='') {
                 true);
 }
 
+/**
+ * Get the YAML tree of the ASDF file that a plot was made from, without the binary data
+ * @param {PlotState} state
+ * @param {Band} band
+ * @return {Promise<{yaml:String, truncated:boolean}>}
+ */
+export const callGetAsdfYaml= (state, band) =>
+    doJsonRequest(ServerParams.ASDF_YAML,
+        {[ServerParams.STATE]: state.toJson(), [ServerParams.BAND]: band.key}, true);
+
+/**
+ * Get the file that a plot was made from, to download it. The server fetches it again if it was removed.
+ * For the state of a cropped plot this is the cropped file, which can't be fetched again.
+ * Use the state from before the crop, see getOriginalPlotState(), for the image that was cropped.
+ * @param {PlotState} state
+ * @param {Band} band
+ * @return {Promise<{file:String}>}
+ */
+export const callGetOriginalImageFile= (state, band) =>
+    doJsonRequest(ServerParams.ORIGINAL_IMAGE_FILE,
+        {[ServerParams.STATE]: state.toJson(), [ServerParams.BAND]: band.key}, true);
+
 export const getDS9Region= (fileKey) =>
     doJsonRequest(ServerParams.DS9_REGION, { [ServerParams.FILE_KEY]: fileKey}, true);
 

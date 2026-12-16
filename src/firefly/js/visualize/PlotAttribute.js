@@ -178,4 +178,7 @@ export const PlotAttribute= {
     USER_WARNINGS: 'USER_WARNINGS',
 
     USER_PINNED_IMAGE: 'USER_PINNED_IMAGE',
+
+    /** the plot state, as json, of the plot a cropped plot was made from, see getOriginalPlotState() in PlotViewUtil.js */
+    PRE_CROP_STATE: 'PRE_CROP_STATE',
 };
