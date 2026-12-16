@@ -38,18 +38,25 @@ public class AsdfAccess {
         Path path= infile.toPath();
         try (AsdfFile asdfFile = Asdf.open(path)) {
             DataAccessModel model = ModelFactory.get(asdfFile);
-            if (model != null) {
-                AsdfFileInfo asdfInfo = model.getAsdfFileInfo(asdfFile);
-                if (asdfInfo != null) buildReport(asdfFile, model, report, asdfInfo);
-            }
+            AsdfFileInfo asdfInfo = model.getAsdfFileInfo(asdfFile);
+            if (asdfInfo != null) buildReport(asdfFile, model, report, asdfInfo);
             if (report.getParts() == null || report.getParts().isEmpty()) {
-                report.setMessage(ModelFactory.getError(asdfFile));
+                report.setMessage(getNothingToShowMessage(asdfFile));
             }
 
+        } catch (ModelFactory.UnsupportedModelException e) {
+            report.setMessage(e.getMessage());
         } catch (Exception e) {
-            report.setMessage("Could not read ASDF file. ASDF reading is a beta feature, there are still many issues being worked out.");
+            report.setMessage("Could not read ASDF file: " + (e.getMessage() != null ? e.getMessage() : e.toString()));
         }
         return report;
+    }
+
+    private static String getNothingToShowMessage(AsdfFile asdfFile) {
+        var wcsList = AsdfDiscovery.discover(asdfFile.getTree()).wcsList();
+        if (wcsList.isEmpty()) return "No images or tables found in this ASDF file";
+        return "No images or tables found in this ASDF file; it has only WCS: " +
+                String.join(", ", wcsList.stream().map(AsdfDiscovery.WcsEntry::path).toList());
     }
 
 
@@ -57,7 +64,6 @@ public class AsdfAccess {
         Path path= file.toPath();
         try (AsdfFile asdfFile = Asdf.open(path)) {
             DataAccessModel model = ModelFactory.get(asdfFile);
-            if (model == null) return;
             AsdfFileInfo asdfInfo = model.getAsdfFileInfo(asdfFile);
             model.tableToDataGroup(handler,asdfInfo, asdfFile, tableIdx);
         } catch (Exception e) {
@@ -72,7 +78,6 @@ public class AsdfAccess {
         Path path = file.toPath();
         try (AsdfFile asdfFile = Asdf.open(path)) {
             DataAccessModel model = ModelFactory.get(asdfFile);
-            if (model == null) return null;
             AsdfFileInfo asdfInfo = model.getAsdfFileInfo(asdfFile);
             return model.tableToDataGroup(file,asdfFile, asdfInfo,request,tableIdx);
         }
@@ -82,7 +87,6 @@ public class AsdfAccess {
         Path path= infile.toPath();
         try (AsdfFile asdfFile = Asdf.open(path)) {
             DataAccessModel model = ModelFactory.get(asdfFile);
-            if (model==null) return null;
             return model.createFitsFile(asdfFile, infile);
         } catch (RuntimeException e) {
             throw new IOException(e.toString(),e);

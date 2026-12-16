@@ -50,13 +50,13 @@ public class AsdfCommon {
             NdArrayAsdfNode arrayNode= imageItem.ndNode();
             var axisInfo= getAxisInfo(arrayNode.asNdArray());
             FitsWcs wcsToUse= imagesMatch(baseAxisInfo,axisInfo) ? fitsWcs : null;
-            var inHeaders= makeFitsLikeHeadersUsingRomanImageModel(wcsToUse, arrayNode, asdfInfo,imageItem.extName(), false);
+            var inHeaders= makeFitsLikeHeaders(wcsToUse, arrayNode, asdfInfo,imageItem.extName(), false);
 
             Object ary= getImageAry(axisInfo.naxis(),arrayNode);
             var hdu= Fits.makeHDU(ary);
             Header header= hdu.getHeader();
             for(var h : inHeaders) {
-                header.addValue(h.key(),h.value(), "derived from roman asdf");
+                header.addValue(h.key(),h.value(), h.comment() == null || h.comment().isEmpty() ? "from asdf file" : h.comment());
             }
 
 
@@ -74,8 +74,11 @@ public class AsdfCommon {
 
 
 
+    /**
+     * @param wcsPairing the WCS found for this image, or null when the model doesn't look for one
+     */
     static DataGroup getDetails(FitsWcs fitsWcs, NdArrayAsdfNode arrayNode, AsdfFileInfo fileInfo, String extName,
-                                List<AsdfAsFitsHeaderEntry> additionalHeaders) {
+                                List<AsdfAsFitsHeaderEntry> additionalHeaders, AsdfDiscovery.Pairing wcsPairing) {
         DataType[] cols = new DataType[]{
                 new DataType("#", Integer.class),
                 new DataType("key", String.class),
@@ -84,7 +87,8 @@ public class AsdfCommon {
         };
         DataGroup dg = new DataGroup("Header of extension with index " + 0, cols);
 
-        var asdfHeaders = makeHeadersUsingRomanImageModel(fitsWcs, arrayNode, fileInfo, extName);
+        var asdfHeaders = new ArrayList<>(makeDetailHeaders(fitsWcs, arrayNode, fileInfo, extName));
+        if (wcsPairing != null) asdfHeaders.addAll(makeWcsPairingEntries(wcsPairing));
         for (var h : asdfHeaders) {
             DataObject row = new DataObject(dg);
             row.setDataElement(cols[0], dg.size());
@@ -93,7 +97,7 @@ public class AsdfCommon {
             row.setDataElement(cols[3], "");
             dg.add(row);
         }
-        var headers = makeFitsLikeHeadersUsingRomanImageModel(fitsWcs, arrayNode, fileInfo, extName, true);
+        var headers = makeFitsLikeHeaders(fitsWcs, arrayNode, fileInfo, extName, true);
         for (var h : headers) {
             DataObject row = new DataObject(dg);
             row.setDataElement(cols[0], dg.size());
@@ -115,8 +119,8 @@ public class AsdfCommon {
         return dg;
     }
 
-    private static List<AsdfHeaderEntry> makeHeadersUsingRomanImageModel(FitsWcs fitsWcs, NdArrayAsdfNode arrayNode,
-                                                                         AsdfFileInfo fileInfo, String extName) {
+    private static List<AsdfHeaderEntry> makeDetailHeaders(FitsWcs fitsWcs, NdArrayAsdfNode arrayNode,
+                                                           AsdfFileInfo fileInfo, String extName) {
         List<AsdfHeaderEntry> list = new ArrayList<>();
         AxisInfo axis = getAxisInfo(arrayNode.asNdArray());
         list.add(new AsdfHeaderEntry("name", extName));
@@ -140,11 +144,20 @@ public class AsdfCommon {
         return list;
     }
 
-    static List<AsdfAsFitsHeaderEntry> makeFitsLikeHeadersUsingRomanImageModel(FitsWcs fitsWcs,
-                                                                               NdArrayAsdfNode arrayNode,
-                                                                               AsdfFileInfo fileInfo,
-                                                                               String extName,
-                                                                               boolean includeImageTypeInfo) {
+    private static List<AsdfHeaderEntry> makeWcsPairingEntries(AsdfDiscovery.Pairing pairing) {
+        var wcs = pairing.wcs();
+        if (wcs == null) return List.of(new AsdfHeaderEntry("wcs", "none: " + pairing.reason()));
+        return List.of(
+                new AsdfHeaderEntry("wcs", wcs.path() + " (" + pairing.reason() + ")"),
+                new AsdfHeaderEntry("wcs type", wcs.fitsImagingOnly() ? "FITS imaging (exact FITS WCS)"
+                        : "general gwcs (" + wcs.transformTags().size() + " tag types)"));
+    }
+
+    static List<AsdfAsFitsHeaderEntry> makeFitsLikeHeaders(FitsWcs fitsWcs,
+                                                           NdArrayAsdfNode arrayNode,
+                                                           AsdfFileInfo fileInfo,
+                                                           String extName,
+                                                           boolean includeImageTypeInfo) {
         List<AsdfAsFitsHeaderEntry> list = new ArrayList<>();
         AxisInfo axis = getAxisInfo(arrayNode.asNdArray());
         //todo DATE
@@ -188,7 +201,6 @@ public class AsdfCommon {
 
 
 
-    public static final String ROMAN= "roman";
 
 
     public static AxisInfo getAxisInfo(NdArray imageModel) {
@@ -220,25 +232,25 @@ public class AsdfCommon {
 
 
 
+    /**
+     * A table part's details: one row per column, name first, like the other table analyzers
+     * (TableUtil.getDetails). The client reads the first column as column names, e.g. to spot a datalink table.
+     */
     public static AsdfCommon.TableDetails makeTableDetails(String tableName, List<ColumnInfo> columnInfoList, int tableLength) {
         DataType[] cols = new DataType[]{
-                new DataType("#", Integer.class),
-                new DataType("key", String.class),
-                new DataType("value", String.class),
-                new DataType("comment", String.class)
+                new DataType("name", String.class),
+                new DataType("type", String.class)
         };
-        DataGroup dg = new DataGroup("table Details " + 0, cols);
+        DataGroup dg = new DataGroup("Columns of table " + tableName, cols);
 
         for (var columnInfo : columnInfoList) {
             DataObject row = new DataObject(dg);
-            row.setDataElement(cols[0], dg.size());
-            row.setDataElement(cols[1], columnInfo.name());
+            row.setDataElement(cols[0], columnInfo.name());
             try {
-                row.setDataElement(cols[2], columnInfo.dType());
+                row.setDataElement(cols[1], columnInfo.dType());
             } catch (Exception e) {
-                row.setDataElement(cols[2], "other");
+                row.setDataElement(cols[1], "other");
             }
-            row.setDataElement(cols[3], "");
             dg.add(row);
         }
         return new AsdfCommon.TableDetails(dg, tableLength, columnInfoList.size());
@@ -347,6 +359,47 @@ public class AsdfCommon {
             return node.asNdArray().getShape().getRank()==dims;
         }
         return false;
+    }
+
+    /**
+     * The instrument name from a meta node: meta.instrument is a mapping with a name in Roman and JWST files, and a
+     * plain string in newer G2DP files.
+     * @param meta a meta node, or null
+     * @return the name, or "" when there is none
+     */
+    public static String instrumentName(AsdfNode meta) {
+        if (meta == null || !meta.isMapping() || !meta.containsKey("instrument")) return "";
+        AsdfNode instrument = meta.get("instrument");
+        if (instrument.isString()) return instrument.asString();
+        return Util.Try.it(() -> instrument.getString("name")).getOrElse("");
+    }
+
+    /**
+     * A mapping key as text. Keys can be numbers: G2DP files key their sources by integer id. asdf-java reads such a
+     * key as a NUMBER node, whose asString() throws.
+     * @param key a key of a mapping node
+     * @return the key's text
+     */
+    public static String keyText(AsdfNode key) {
+        return key.isString() ? key.asString() : String.valueOf(key.asNumber());
+    }
+
+    /**
+     * The child of a mapping whose key reads as the given text. Use it when only the name is at hand:
+     * get(String) finds string keys only.
+     * @param mapping a mapping node
+     * @param keyText the key's text, as {@link #keyText} gives it
+     * @return the child, or null when there is none
+     */
+    public static AsdfNode childByKeyText(AsdfNode mapping, String keyText) {
+        // direct lookups first: G2DP table readers call this once per cell
+        if (mapping.containsKey(keyText)) return mapping.get(keyText);
+        Long integerKey = Util.Try.it(() -> Long.parseLong(keyText)).getOrElse((Long) null);
+        if (integerKey != null && mapping.containsKey((long) integerKey)) return mapping.get((long) integerKey);
+        for (AsdfNode key : mapping) {
+            if (keyText(key).equals(keyText)) return mapping.get(key);
+        }
+        return null;
     }
 
     public record ColumnInfo(String name, String dType) {}
