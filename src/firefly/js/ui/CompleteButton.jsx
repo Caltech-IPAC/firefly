@@ -116,9 +116,11 @@ export function CompleteButton ({onFail, onSuccess, groupKey=null, text='OK',
         }
     }, []);
 
+    // re-register when onComplete changes: under the React Compiler, a parent's inline getDoOnClickFunc is created
+    // only once, so keying on it alone left the parent calling the first render's onComplete (stale onSuccess)
     useEffect(() => {
-        getDoOnClickFunc?.( () => onComplete());
-    }, [getDoOnClickFunc]);
+        getDoOnClickFunc?.(onComplete);
+    }, [getDoOnClickFunc, onComplete]);
 
 
     return (
