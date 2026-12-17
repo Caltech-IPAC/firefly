@@ -102,9 +102,9 @@ export function lazyComponent(displayName, pick, root = 'inline') {
             return <FireflyComponent {...props}/>;    // no ErrorBoundary: an error in the host's content goes to the host
         } else if (root === 'panel') {
             const {sx, style, ...rest} = props;
-            content = <FireflyRoot latex={false} sx={{...panelSx, ...sx}} style={style}><FireflyComponent {...rest}/></FireflyRoot>;
+            content = <FireflyRoot sx={{...panelSx, ...sx}} style={style}><FireflyComponent {...rest}/></FireflyRoot>;
         } else {
-            content = <FireflyRoot latex={false} sx={inlineSx}><FireflyComponent {...props}/></FireflyRoot>;
+            content = <FireflyRoot sx={inlineSx}><FireflyComponent {...props}/></FireflyRoot>;
         }
         return <ErrorBoundary errorFallback={errorFallback}>{content}</ErrorBoundary>;
     }

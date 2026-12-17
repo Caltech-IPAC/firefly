@@ -62,10 +62,9 @@ const themedCss = ({vars, palette}) => ({
  * @param {object} [props.sx]
  * @param {object} [props.style]
  * @param {object} [props.ctxProperties]  value of AppPropertiesCtx
- * @param {boolean} [props.latex=true]    false to not load MathJax for this root
  * @param {React.ReactNode} props.children
  */
-export function FireflyRoot({sx, style, children, ctxProperties = {}, latex = true}) {
+export function FireflyRoot({sx, style, children, ctxProperties = {}}) {
 
     const {customized, colorMode, embedded} = useStoreConnector(getThemeOptions);
     const {themeNames, providerNames} = getPageNames();
@@ -80,7 +79,7 @@ export function FireflyRoot({sx, style, children, ctxProperties = {}, latex = tr
         <AppPropertiesCtx.Provider value={ctxProperties}>
             <CssVarsProvider defaultMode={(embedded && colorMode) || 'system'} theme={theme} {...providerNames}>
                 {!embedded && <GlobalStyles styles={{html: {fontSize: '87.5%'}}}/>}
-                {latex && <GlobalStyles styles={latexRootStyles}/>}
+                <GlobalStyles styles={latexRootStyles}/>
                 <GlobalStyles styles={(theme) => ({[embedded ? `.${ROOT_CLASS}` : ':root']: themedCss(theme)})}/>
                 <ScopedCssBaseline className={ROOT_CLASS} style={style} sx={{
                     flexGrow:1,
@@ -90,9 +89,9 @@ export function FireflyRoot({sx, style, children, ctxProperties = {}, latex = tr
                     WebkitFontSmoothing: 'unset',
                     ...sx
                 }}>
-                    <App colorMode={colorMode}>
-                        {latex ? <LatexProvider>{children}</LatexProvider> : children}
-                    </App>
+                    <LatexProvider>
+                        <App colorMode={colorMode}>{children}</App>
+                    </LatexProvider>
                 </ScopedCssBaseline>
             </CssVarsProvider>
         </AppPropertiesCtx.Provider>
