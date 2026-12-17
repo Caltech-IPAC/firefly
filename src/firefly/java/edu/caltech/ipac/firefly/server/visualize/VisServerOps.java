@@ -12,7 +12,6 @@ import edu.caltech.ipac.firefly.server.util.multipart.UploadFileInfo;
 import edu.caltech.ipac.firefly.server.visualize.DirectStretchUtils.CompressType;
 import edu.caltech.ipac.firefly.server.visualize.WebPlotFactory.WebPlotFactoryRet;
 import edu.caltech.ipac.firefly.visualize.Band;
-import edu.caltech.ipac.firefly.visualize.BandState;
 import edu.caltech.ipac.firefly.visualize.CreatorResults;
 import edu.caltech.ipac.firefly.visualize.PlotState;
 import edu.caltech.ipac.firefly.visualize.WebPlotHeaderInitializer;
@@ -309,7 +308,6 @@ public class VisServerOps {
         try {
 
             Band[] bands = state.getBands();
-            BandState[] bandStateAry = state.getBandStateAry();
             WebPlotRequest[] cropRequest = new WebPlotRequest[bands.length];
 
             for (int i = 0; (i < bands.length); i++) {
@@ -321,40 +319,21 @@ public class VisServerOps {
                         "." + FileUtil.FITS,
                         ServerContext.getVisSessionDir());
 
-                Fits cropFits;
-
-
-                if (state.isMultiImageFile(bands[i])) {
-                    if (cropMultiAll) {
-                        // not the original file: it might not be FITS (ASDF), or its images might be compressed
-                        CropFile.crop_extensions(workingFitsFile.getPath(), cropFile.getPath(),
-                                (int) c1.getX(), (int) c1.getY(),
-                                (int) c2.getX(), (int) c2.getY());
-                    } else {
-                        Fits fits = new Fits(PlotStateUtil.getWorkingFitsFile(state, bands[i]));
-                        cropFits = CropFile.do_crop(fits, state.getImageIdx(bands[i]) + 1,
+                if (state.isMultiImageFile(bands[i]) && cropMultiAll) {
+                    // not the original file: it might not be FITS (ASDF), or its images might be compressed
+                    CropFile.crop_extensions(workingFitsFile.getPath(), cropFile.getPath(),
+                            (int) c1.getX(), (int) c1.getY(),
+                            (int) c2.getX(), (int) c2.getY());
+                } else {
+                    // the image index doesn't give the HDU: it counts every cube plane, and not the HDUs without an image
+                    int hduNumber = state.get(bands[i]).getHduNumber();
+                    try (Fits fits = new Fits(workingFitsFile)) {
+                        Fits cropFits = CropFile.do_crop(fits, hduNumber,
                                 (int) c1.getX(), (int) c1.getY(),
                                 (int) c2.getX(), (int) c2.getY());
                         cropFits.write(cropFile);
                     }
-                } else {
-
-                    Fits fits = new Fits(PlotStateUtil.getWorkingFitsFile(state, bands[i]));
-
-                    String multiImageExtValue = bandStateAry[i].getWebPlotRequest().getMultiImageExts();
-                    int multiImageExt = multiImageExtValue!=null?Integer.parseInt(multiImageExtValue):0;
-
-                    if ( multiImageExt>0){
-                        cropFits = CropFile.do_crop(fits, multiImageExt, (int) c1.getX(), (int) c1.getY(),
-                                (int) c2.getX(), (int) c2.getY());
-                    }
-                    else {
-                        cropFits = CropFile.do_crop(fits, (int) c1.getX(), (int) c1.getY(),
-                                (int) c2.getX(), (int) c2.getY());
-                    }
-                    cropFits.write(cropFile);
                 }
-
 
                 String fReq = ServerContext.replaceWithPrefix(cropFile);
                 cropRequest[i] = WebPlotRequest.makeFilePlotRequest(fReq, 1);

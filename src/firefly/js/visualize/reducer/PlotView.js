@@ -256,6 +256,9 @@ export function replacePlots(pv, plotAry, overlayPlotViews, expandedMode, newPlo
         });
     }
 
+    // when only one image of a file is cropped, the others are not new: their loaded data is cached by plotImageId
+    const keepImageIds= newPlot ? [] : (pv.plots ?? []).map( (p) => p.plotImageId);
+
     if (newPlot || pv.plots?.length !== plotAry.length) {
         pv.plots= plotAry;
     }
@@ -267,6 +270,7 @@ export function replacePlots(pv, plotAry, overlayPlotViews, expandedMode, newPlo
 
     pv.plots.forEach( (plot) => {
         plot.attributes= {...plot.attributes, ...getNewAttributes(plot)};
+        if (keepImageIds.includes(plot.plotImageId)) return;
         plot.plotImageId= `${pv.plotId}--${pv.plotViewCtx.plotCounter}--${getNextStaticPlotCount()}`;
         pv.plotViewCtx.plotCounter++;
     });

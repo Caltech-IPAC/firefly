@@ -19,6 +19,8 @@ import {
 } from './WebPlotAnalysis';
 import {getPlotGroupById} from './PlotGroup.js';
 import {makeTransform} from './PlotTransformUtils.js';
+import {PlotAttribute} from './PlotAttribute.js';
+import {Operation} from './PlotState.js';
 import {makeDevicePt, makeImagePt, makeWorldPt, pointEquals} from './Point.js';
 import {getWavelength} from './projection/Wavelength.js';
 import {removeRawData} from './rawData/RawDataCache.js';
@@ -238,6 +240,28 @@ export function isThreeColor(plotOrPv) {
     if (!plotOrPv) return false;
     const plot= isPlotView(plotOrPv) ? primePlot(plotOrPv) : plotOrPv;
     return Boolean(plot?.plotState.isThreeColor());
+}
+
+/**
+ * Get the files the image was first made from. After a crop the plot state only has the cropped file, so the crop
+ * saves the files from before it in an attribute.
+ * @param {WebPlot} plot
+ * @return {Array.<{file:String, fileType:String}>} indexed by the band value, without an entry for an unused band
+ */
+export function getOriginalFiles(plot) {
+    const {plotState, attributes}= plot;
+    // attributes can be copied to a plot that is not cropped, for example by converting to HiPS and back
+    const preCropFiles= plotState.hasOperation(Operation.CROP) && attributes?.[PlotAttribute.PRE_CROP_FILES];
+    if (preCropFiles) return preCropFiles;
+    const files= [];
+    plotState.getBands().forEach((band) => {
+        files[band.value]= {
+            // the original is not set when it is the same as the working file
+            file: plotState.getOriginalFitsFileStr(band) ?? plotState.getWorkingFitsFileStr(band),
+            fileType: plotState.getFileType(band)
+        };
+    });
+    return files;
 }
 
 /**
