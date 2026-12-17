@@ -178,4 +178,7 @@ export const PlotAttribute= {
     USER_WARNINGS: 'USER_WARNINGS',
 
     USER_PINNED_IMAGE: 'USER_PINNED_IMAGE',
+
+    /** the files a cropped plot was made from, see getOriginalFiles() in PlotViewUtil.js */
+    PRE_CROP_FILES: 'PRE_CROP_FILES',
 };

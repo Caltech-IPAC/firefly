@@ -16,6 +16,8 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.List;
@@ -24,7 +26,9 @@ import java.util.stream.IntStream;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 /**
@@ -39,6 +43,7 @@ import static org.junit.Assert.assertTrue;
 public class AsdfAccessTest extends ConfigTest {
 
     private static final String ROMAN_L3 = "roman_l3_coadd_zeros.asdf";
+    private static final String ROMAN_L2 = "roman_l2_wfi16_cal_zeros.asdf";
     private static final String ROMAN_WCS_ONLY = "roman_l2_wfi16_wcs.asdf";
     private static final String SAME_SUBTREE = "generic_same_subtree.asdf";
     private static final String G2DP_2D_SPECTRA_STR_KEYS = "g2dp_2d_spectra_str_keys.asdf";
@@ -207,6 +212,75 @@ public class AsdfAccessTest extends ConfigTest {
         assertEquals(2.0, table.getData("flux", 1));
         assertEquals(0.3, table.getData("flux_error", 2));
         assertEquals(800.0, table.getData("wl", 0));
+    }
+
+    @Test
+    public void readYamlGivesRomanCalibratedImageTree() throws Exception {
+        assertYamlIsFileTextBeforeBlocks(ROMAN_L2, "roman: !<asdf://stsci.edu/datamodels/roman/tags/wfi_image-");
+    }
+
+    @Test
+    public void readYamlGivesRomanMosaicTree() throws Exception {
+        assertYamlIsFileTextBeforeBlocks(ROMAN_L3, "roman: !<asdf://stsci.edu/datamodels/roman/tags/wfi_mosaic-");
+    }
+
+    @Test
+    public void readYamlGivesWholeFileWithoutBlocks() throws Exception {
+        AsdfAccess.AsdfYaml yaml = AsdfAccess.readYaml(testFile(ROMAN_WCS_ONLY), 1_000_000);
+
+        assertFalse(yaml.truncated());
+        assertEquals(Files.readString(testFile(ROMAN_WCS_ONLY).toPath()), yaml.text());
+    }
+
+    @Test
+    public void readYamlStopsAtEndMarkerLine() throws Exception {
+        File file = writeFile("#ASDF 1.0.0\n--- \nnote: wait... \u00b5m\n...\r\npadding");
+
+        assertEquals("#ASDF 1.0.0\n--- \nnote: wait... \u00b5m\n...\r\n", AsdfAccess.readYaml(file, 1000).text());
+    }
+
+    @Test
+    public void readYamlCutsLongTreeAtLineStart() throws Exception {
+        File file = writeFile("#ASDF 1.0.0\nfirst: 1\nsecond: 2\n...\n");
+
+        AsdfAccess.AsdfYaml yaml = AsdfAccess.readYaml(file, 25);
+
+        assertTrue(yaml.truncated());
+        assertEquals("#ASDF 1.0.0\nfirst: 1\n", yaml.text());
+    }
+
+    @Test
+    public void readYamlIsNotTruncatedAtExactLimit() throws Exception {
+        String text = "#ASDF 1.0.0\nfirst: 1\n...\n";
+
+        AsdfAccess.AsdfYaml yaml = AsdfAccess.readYaml(writeFile(text + "binary data"), text.length());
+
+        assertFalse(yaml.truncated());
+        assertEquals(text, yaml.text());
+    }
+
+    @Test
+    public void readYamlRejectsOtherFiles() throws Exception {
+        File file = writeFile("SIMPLE  =                    T\n");
+
+        assertThrows(IOException.class, () -> AsdfAccess.readYaml(file, 1000));
+    }
+
+    private static void assertYamlIsFileTextBeforeBlocks(String fileName, String expectedLineStart) throws Exception {
+        AsdfAccess.AsdfYaml yaml = AsdfAccess.readYaml(testFile(fileName), 1_000_000);
+
+        assertFalse(yaml.truncated());
+        assertTrue(yaml.text().startsWith("#ASDF 1.0.0\n"));
+        assertTrue(yaml.text().contains("\n" + expectedLineStart));
+        assertTrue(yaml.text().endsWith("\n...\n"));
+        byte[] yamlBytes = yaml.text().getBytes(StandardCharsets.UTF_8);
+        byte[] fileBytes = Files.readAllBytes(testFile(fileName).toPath());
+        assertArrayEquals(Arrays.copyOf(fileBytes, yamlBytes.length), yamlBytes);
+        assertEquals((byte) 0xd3, fileBytes[yamlBytes.length]); // the first binary block starts right after
+    }
+
+    private File writeFile(String text) throws IOException {
+        return Files.writeString(tempFolder.newFile().toPath(), text).toFile();
     }
 
     private static FileAnalysisReport analyze(String fileName) throws Exception {

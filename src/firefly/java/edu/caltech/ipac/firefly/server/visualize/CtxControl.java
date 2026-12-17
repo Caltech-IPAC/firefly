@@ -3,15 +3,20 @@
  */
 package edu.caltech.ipac.firefly.server.visualize;
 
+import edu.caltech.ipac.firefly.data.FileInfo;
 import edu.caltech.ipac.firefly.server.Counters;
 import edu.caltech.ipac.firefly.server.ServerContext;
 import edu.caltech.ipac.firefly.server.util.Logger;
+import edu.caltech.ipac.firefly.server.visualize.imageretrieve.FileRetriever;
+import edu.caltech.ipac.firefly.server.visualize.imageretrieve.ImageFileRetrieverFactory;
 import edu.caltech.ipac.firefly.visualize.Band;
 import edu.caltech.ipac.firefly.visualize.PlotState;
+import edu.caltech.ipac.firefly.visualize.WebPlotRequest;
 import edu.caltech.ipac.util.FileUtil;
 import edu.caltech.ipac.util.download.FailedRequestException;
 import edu.caltech.ipac.visualize.plot.ActiveFitsReadGroup;
 import edu.caltech.ipac.visualize.plot.plotdata.FitsRead;
+import edu.caltech.ipac.visualize.plot.plotdata.GeomException;
 import nom.tam.fits.FitsException;
 
 import java.io.File;
@@ -55,6 +60,30 @@ public class CtxControl {
             Logger.getLogger().warn(e, "could not confirm working FITS file: " + e.getMessage());
             return null;
         }
+    }
+
+    /**
+     * Get the file a plot was made from. If it was removed from the server, then retrieve it again using the plot request.
+     * The working file is not checked or recreated, it might exist when the original does not.
+     * @param state the plot state
+     * @param band the band of the file
+     * @return the original file, always readable
+     * @throws FailedRequestException if the file is gone and can't be retrieved, for example an old upload
+     * @throws GeomException from the file retriever
+     */
+    public static File getConfirmedOriginalFile(PlotState state, Band band) throws FailedRequestException, GeomException {
+        if (state==null) throw new FailedRequestException("state cannot be null");
+        File originalFile= PlotStateUtil.getOriginalFile(state, band);
+        if (originalFile!=null && originalFile.canRead()) return originalFile;
+
+        WebPlotRequest request= state.getWebPlotRequest(band);
+        FileRetriever retriever= request!=null ? ImageFileRetrieverFactory.getRetriever(request) : null;
+        if (retriever==null) throw new FailedRequestException("The original file is not available on the server");
+        FileInfo fileInfo= retriever.getFile(request);
+        if (!fileInfo.isSuccess()) {
+            throw new FailedRequestException(fileInfo.getResponseCodeMsg(), "", fileInfo.getResponseCode(), fileInfo);
+        }
+        return fileInfo.getFile();
     }
 
     private static boolean isFitsFilesMissing(PlotState state) {

@@ -332,7 +332,7 @@ public class ImagePlotBuilder {
 
     private static void initState(PlotState state, FileReadInfo fi, Band band ) {
         if (state.isBandUsed(band)) {
-            BandState bandS= state.get(NO_BAND);
+            BandState bandS= state.get(band);
             if (state.getContextString() == null) state.setContextString(CtxControl.makeCtxString());
             bandS.setTileCompress(fi.fitsRead().isTileCompress());
             bandS.setOriginalImageIdx(fi.originalImageIdx());

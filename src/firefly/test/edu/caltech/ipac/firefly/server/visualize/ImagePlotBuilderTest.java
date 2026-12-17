@@ -9,7 +9,9 @@ import edu.caltech.ipac.firefly.visualize.PlotState;
 import edu.caltech.ipac.firefly.visualize.WebPlotRequest;
 import edu.caltech.ipac.visualize.plot.ImagePt;
 import edu.caltech.ipac.visualize.plot.PixelValue;
+import nom.tam.fits.BasicHDU;
 import nom.tam.fits.Fits;
+import nom.tam.fits.Header;
 import nom.tam.fits.NullDataHDU;
 import org.junit.Rule;
 import org.junit.Test;
@@ -21,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 
 public class ImagePlotBuilderTest extends ConfigTest {
 
@@ -60,6 +63,24 @@ public class ImagePlotBuilderTest extends ConfigTest {
         assertEquals(expected, build(fitsFile, new ImagePt(2, 1)));
     }
 
+    /** The name prefix marks the files as uploads, so the state keeps their names */
+    @Test
+    public void create3ColorKeepsUploadedFileNameOfEachBand() throws Exception {
+        File redFile = tempDir.newFile("upload_red.fits");
+        File greenFile = tempDir.newFile("upload_green.fits");
+        File blueFile = tempDir.newFile("not_uploaded_blue.fits");
+        for (File fitsFile : List.of(redFile, greenFile, blueFile)) writeFitsWithWcs(fitsFile);
+
+        PlotState state = ImagePlotBuilder.create3Color(
+                WebPlotRequest.makeFilePlotRequest(redFile.getAbsolutePath(), 1),
+                WebPlotRequest.makeFilePlotRequest(greenFile.getAbsolutePath(), 1),
+                WebPlotRequest.makeFilePlotRequest(blueFile.getAbsolutePath(), 1)).state();
+
+        assertEquals("upload_red.fits", state.getUploadFileName(Band.RED));
+        assertEquals("upload_green.fits", state.getUploadFileName(Band.GREEN));
+        assertNull(state.getUploadFileName(Band.BLUE));
+    }
+
     /** @return the flux at the point for every plot built from the file, as the mouse readout gets it */
     private static List<String> build(File fitsFile, ImagePt pt) throws Exception {
         WebPlotRequest request = WebPlotRequest.makeFilePlotRequest(fitsFile.getAbsolutePath(), 1);
@@ -74,6 +95,25 @@ public class ImagePlotBuilderTest extends ConfigTest {
             fluxList.add(flux.valueBase10());
         }
         return fluxList;
+    }
+
+    /** Writes one 2-D float image with a TAN projection, which three-color plots need to align the bands */
+    private static void writeFitsWithWcs(File fitsFile) throws Exception {
+        try (Fits fits = new Fits()) {
+            BasicHDU<?> imageHdu = Fits.makeHDU(new float[HEIGHT][WIDTH]);
+            Header header = imageHdu.getHeader();
+            header.addValue("CTYPE1", "RA---TAN", "");
+            header.addValue("CTYPE2", "DEC--TAN", "");
+            header.addValue("CRPIX1", 2.0, "");
+            header.addValue("CRPIX2", 2.0, "");
+            header.addValue("CRVAL1", 10.0, "");
+            header.addValue("CRVAL2", 20.0, "");
+            header.addValue("CDELT1", -0.001, "");
+            header.addValue("CDELT2", 0.001, "");
+            header.addValue("EQUINOX", 2000.0, "");
+            fits.addHDU(imageHdu);
+            fits.write(fitsFile);
+        }
     }
 
     /** Writes a primary HDU without data, then one float image HDU per entry: 2-D for 1 plane, a cube otherwise */

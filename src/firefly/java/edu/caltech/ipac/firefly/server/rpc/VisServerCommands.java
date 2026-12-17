@@ -20,6 +20,8 @@ import edu.caltech.ipac.firefly.visualize.Band;
 import edu.caltech.ipac.firefly.visualize.PlotState;
 import edu.caltech.ipac.firefly.visualize.WebPlotRequest;
 import edu.caltech.ipac.firefly.visualize.WebPlotResult;
+import edu.caltech.ipac.util.FileUtil;
+import edu.caltech.ipac.util.asdf.AsdfAccess;
 import edu.caltech.ipac.visualize.plot.ImagePt;
 import edu.caltech.ipac.visualize.plot.plotdata.FitsExtract;
 import jakarta.servlet.ServletOutputStream;
@@ -325,6 +327,38 @@ public class VisServerCommands {
         }
     }
 
+
+    /** The YAML tree of the ASDF file a plot was made from, without the binary data. */
+    public static class AsdfYamlCmd extends ServCommand {
+        private static final int MAX_YAML_SIZE = (int) (2 * FileUtil.MEG);
+
+        public String doCommand(SrvParam sp) throws Exception {
+            Band band= Band.parse(sp.getRequired(ServerParams.BAND));
+            // the working file is the converted FITS file
+            File asdfFile= CtxControl.getConfirmedOriginalFile(sp.getState(), band);
+            var yaml= AsdfAccess.readYaml(asdfFile, MAX_YAML_SIZE);
+
+            JSONObject data= new JSONObject();
+            data.put("yaml", yaml.text());
+            data.put("truncated", yaml.truncated());
+            JSONObject result= new JSONObject();
+            result.put("success", true);
+            result.put("data", data);
+            JSONArray resultAry= new JSONArray();
+            resultAry.add(result);
+            return escapeNonAscii(resultAry.toJSONString());
+        }
+
+        /** ServCommand sets the content length in characters, not bytes, so non-ASCII text would be cut off. Remove after FIREFLY-2206. */
+        private static String escapeNonAscii(String json) {
+            StringBuilder escaped= new StringBuilder(json.length());
+            for (char character : json.toCharArray()) {
+                if (character<128) escaped.append(character);
+                else escaped.append(String.format("\\u%04x", (int) character));
+            }
+            return escaped.toString();
+        }
+    }
 
     public static class DS9Region extends ServCommand {
         private static final String footprintKey = "${footprintDef}";
