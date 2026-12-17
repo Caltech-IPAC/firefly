@@ -4,16 +4,18 @@ import { ValidationField, FieldGroup, emailValidator, floatValidator } from '../
 const EXAMPLE_CODE = `\
 import { ValidationField, FieldGroup, emailValidator } from '@ipac/firefly-components';
 
-() => (
-    <FieldGroup groupKey='my-form'>
-        <ValidationField
-            fieldKey='email'
-            label='Email'
-            tooltip='Enter your email address'
-            initialState={{ value: '', validator: emailValidator('Email') }}
-        />
-    </FieldGroup>
-)`;
+() => {
+    return (
+        <FieldGroup groupKey='my-form'>
+            <ValidationField
+                fieldKey='email'
+                label='Email'
+                tooltip='Enter your email address'
+                initialState={{ value: '', validator: emailValidator('Email') }}
+            />
+        </FieldGroup>
+    );
+}`;
 
 export default {
     title: 'Inputs/ValidationField',

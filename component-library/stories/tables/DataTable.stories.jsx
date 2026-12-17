@@ -6,7 +6,7 @@ const EXAMPLE_CODE = `\
 import { DataTable, makeFileRequest } from '@ipac/firefly-components/tables';
 
 () => {
-    const request = makeFileRequest('My Table', 'https://sample-data.com/my-table.vot');
+    const request = makeFileRequest('My Table', 'https://sample-data.com/my-table.vot', null, { tbl_id: 'my-table' });
     return <DataTable source={request} sx={{ height: 400 }} />;
 }
 `;

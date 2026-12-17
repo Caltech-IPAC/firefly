@@ -51,8 +51,8 @@ const TargetPanelView = (props) =>{
             slotProps: {
                 input: {
                     sx: {
-                        '--Input-placeholderColor': placeholderHighlight ?
-                            'var(--joy-palette-warning-plainColor)' : 'inherit'
+                        '--Input-placeholderColor': (theme) => placeholderHighlight ?
+                            theme.vars.palette.warning.plainColor : 'inherit'
                     }
                 }
             },

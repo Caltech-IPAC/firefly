@@ -1,7 +1,12 @@
 /*
  * License information at https://github.com/Caltech-IPAC/firefly/blob/master/License.txt
  */
-import validator from 'validator';
+import isEmail from 'validator/lib/isEmail';
+import isFloatString from 'validator/lib/isFloat';   // Validate.js exports its own isFloat and isInt
+import isIntString from 'validator/lib/isInt';
+import isURL from 'validator/lib/isURL';
+import toFloat from 'validator/lib/toFloat';
+import toInt from 'validator/lib/toInt';
 import {isNil} from 'lodash';
 
 const isInRange= function(val,min,max) {
@@ -12,13 +17,13 @@ const isInRange= function(val,min,max) {
 const typeInject= {
     asInt : {
         dataTypeDesc : 'integer',
-        testFunc : validator.isInt,
-        convertFunc : validator.toInt
+        testFunc : isIntString,
+        convertFunc : toInt
     },
     asFloat : {
         dataTypeDesc : 'float',
-        testFunc : validator.isFloat,
-        convertFunc : validator.toFloat
+        testFunc : isFloatString,
+        convertFunc : toFloat
     }
 };
 
@@ -105,7 +110,7 @@ export const validateEmail = function(description,valStr) {
         valid: true,
         message: ''
     };
-    if (valStr && !validator.isEmail(valStr+'')) {
+    if (valStr && !isEmail(valStr+'')) {
         retval.valid = false;
         retval.message = description + ': must be a valid email address';
     }
@@ -140,7 +145,7 @@ export const validateUrl = function(description,valStr) {
         valid: true,
         message: ''
     };
-    if (valStr && !validator.isURL(valStr+'')) {
+    if (valStr && !isURL(valStr+'')) {
         retval.valid = false;
         retval.message = description + ': must be a valid URL';
     }
@@ -158,7 +163,7 @@ export const floatRange = function(min,max,precision, description, valStr, nullA
 export const isFloat = function(description, valStr) {
     const retval= { valid : true, message : '' };
     if (valStr) {
-        if (!validator.isFloat(valStr+'')) {
+        if (!isFloatString(valStr+'')) {
             retval.valid = false;
             retval.message = description + ': must be a number';
         }
@@ -210,7 +215,7 @@ const isFloatOrInfiniteNumber = (description, valStr, allowedInfinityValue)=> {
 export const isInt = function(description, valStr) {
     const retval= { valid : true, message : '' };
     if (valStr) {
-        if (!validator.isInt(valStr+'')) {
+        if (!isIntString(valStr+'')) {
             retval.valid = false;
             retval.message = description + ': must be an int';
         }

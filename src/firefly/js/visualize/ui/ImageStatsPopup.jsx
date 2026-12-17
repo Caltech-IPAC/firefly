@@ -2,7 +2,7 @@
  * License information at https://github.com/Caltech-IPAC/firefly/blob/master/License.txt
  */
 
-import {Stack, Typography} from '@mui/joy';
+import {Stack, Typography, useTheme} from '@mui/joy';
 import React, {useState} from 'react';
 import PropTypes from 'prop-types';
 import CompleteButton from '../../ui/CompleteButton.jsx';
@@ -228,9 +228,9 @@ ImageAreaStatsTable.propTypes = {
 
 
 
-const rowStates = {
+const getRowStates = ({vars}) => ({
     hover: {
-        backgroundColor: 'var(--joy-palette-neutral-softBg)',
+        backgroundColor: vars.palette.neutral.softBg,
         cursor: 'text'
     },
 
@@ -240,14 +240,15 @@ const rowStates = {
     },
 
     title: {
-        backgroundColor: 'var(--joy-palette-neutral-softBg)',
+        backgroundColor: vars.palette.neutral.softBg,
         textAlign: 'center'
     }
-};
+});
 
 
 const ImageAreaStatsTableRow= ({isTitle,statsRow, plotId}) => {
     const [hover,setHover]= useState(() => false);
+    const rowStates = getRowStates(useTheme());
 
     const onMouseHover= () => {
         if (isTitle) return;

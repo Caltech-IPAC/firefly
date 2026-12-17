@@ -77,7 +77,7 @@ export function TabPanel ({value, onTabSelect, showOpenTabs, actions, slotProps,
             <Sheet component={Stack} direction='row' variant={tlVar}
                    sx={{
                        pl:1,
-                       boxShadow: 'inset 0 -1px var(--joy-palette-divider)',
+                       boxShadow: (theme) => `inset 0 -1px ${theme.vars.palette.divider}`,
                        position: 'unset',
                        justifyContent: 'space-between',
                        ...tlSticky

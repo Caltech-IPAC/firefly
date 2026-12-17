@@ -1,9 +1,10 @@
-import React, {useEffect} from 'react';
+import React, {useEffect, useMemo} from 'react';
 import {ScopedCssBaseline, extendTheme, CssVarsProvider, useColorScheme, GlobalStyles} from '@mui/joy';
 
 import {isDefined, toBoolean} from '../util/WebUtil';
 import {latexRootStyles, LatexProvider} from 'firefly/util/LatexUtil';
 import {AppPropertiesCtx} from './AppPropertiesCtx.jsx';
+import {useStoreConnector} from './SimpleComponent.jsx';
 import {defaultTheme} from './ThemeSetup.js';
 import {getAppOptions} from '../core/AppDataCntlr.js';
 import {logger} from '../util/Logger.js';
@@ -17,23 +18,71 @@ import '@fontsource/inter/700.css'; // Bold
 import '@fontsource/inter/800.css'; // Bolder
 
 
-export function FireflyRoot({sx, children, ctxProperties={}}) {
+/** The class of FireflyRoot's element. The component library limits global.css to it (component-library/vite.config.js). */
+const ROOT_CLASS = 'firefly-root';
+
+/**
+ * The names MUI uses on the page for a theme: CSS variables, an attribute on <html>, and localStorage keys.
+ * When Firefly is embedded in a host app (app option `embedded`), it uses its own names, so that Firefly's theme and
+ * the host app's MUI theme do not overwrite each other. Otherwise this is empty and MUI's default names apply.
+ * @param {string} prefix
+ * @returns {{themeNames: object, providerNames: object}} options for extendTheme, and props for CssVarsProvider
+ */
+export function getPageNames(prefix = 'firefly') {
+    if (!getAppOptions().embedded) return {themeNames: {}, providerNames: {}};
+    return {
+        themeNames: {cssVarPrefix: prefix},
+        providerNames: {
+            attribute: `data-${prefix}-color-scheme`,
+            modeStorageKey: `${prefix}-mode`,
+            colorSchemeStorageKey: `${prefix}-color-scheme`,
+            storageWindow: null,    // browser tabs do not follow each other: each host page sets its own color mode
+        }
+    };
+}
+
+const getThemeOptions = () => {
+    const {theme, embedded = false} = getAppOptions();
+    return {customized: theme?.customized, colorMode: theme?.colorMode, embedded};
+};
+
+/** The variables and rules of global.css that depend on the theme. */
+const themedCss = ({vars, palette}) => ({
+    '--split-pane-resizer-color': vars.palette.neutral.outlinedDisabledColor,
+    '--scrollbar-color-thumb': vars.palette.neutral.softActiveBg,
+    '--scrollbar-color-track': vars.palette.background.surface,
+    '--scrollbar-color-thumb-active': vars.palette.neutral.softDisabledColor, // one shade darker than softActiveBg
+    ...(palette.mode === 'dark' && {'img.old-ff-icon-img': {filter: 'invert(1)'}}),
+});
+
+/**
+ * The root of everything Firefly draws: the application, its dialogs, and each component of the component library.
+ * It provides the theme from the app options `theme.customized` and `theme.colorMode`, and follows changes to them.
+ * @param {object} props
+ * @param {object} [props.sx]
+ * @param {object} [props.style]
+ * @param {object} [props.ctxProperties]  value of AppPropertiesCtx
+ * @param {boolean} [props.latex=true]    false to not load MathJax for this root
+ * @param {React.ReactNode} props.children
+ */
+export function FireflyRoot({sx, style, children, ctxProperties = {}, latex = true}) {
+
+    const {customized, colorMode, embedded} = useStoreConnector(getThemeOptions);
+    const {themeNames, providerNames} = getPageNames();
+    const theme = useMemo(() => extendTheme({...(customized?.() || defaultTheme()), ...themeNames}), [customized, embedded]);
 
     const appOps= getAppOptions();
-    const customTheme = appOps.theme?.customized?.();
-    const theme = extendTheme(customTheme || defaultTheme());
     if (isDefined(appOps.showUserInfo)) { // the showUserInfo option will override the property default
         ctxProperties= {...ctxProperties, showUserInfo:toBoolean(appOps.showUserInfo)};
     }
 
     return (
         <AppPropertiesCtx.Provider value={ctxProperties}>
-            <CssVarsProvider defaultMode='system' theme={theme}>
-                <GlobalStyles styles={{
-                    html: {fontSize:'87.5%'},
-                    ...latexRootStyles
-                }}/>
-                <ScopedCssBaseline sx={{
+            <CssVarsProvider defaultMode={(embedded && colorMode) || 'system'} theme={theme} {...providerNames}>
+                {!embedded && <GlobalStyles styles={{html: {fontSize: '87.5%'}}}/>}
+                {latex && <GlobalStyles styles={latexRootStyles}/>}
+                <GlobalStyles styles={(theme) => ({[embedded ? `.${ROOT_CLASS}` : ':root']: themedCss(theme)})}/>
+                <ScopedCssBaseline className={ROOT_CLASS} style={style} sx={{
                     flexGrow:1,
                     height:1,
                     position:'relative',
@@ -41,23 +90,22 @@ export function FireflyRoot({sx, children, ctxProperties={}}) {
                     WebkitFontSmoothing: 'unset',
                     ...sx
                 }}>
-                    <LatexProvider>
-                        <App>{children}</App>
-                    </LatexProvider>
+                    <App colorMode={colorMode}>
+                        {latex ? <LatexProvider>{children}</LatexProvider> : children}
+                    </App>
                 </ScopedCssBaseline>
             </CssVarsProvider>
         </AppPropertiesCtx.Provider>
     );
 }
 
-function App({children}) { // provide a way to experiment with light and dark theme
+function App({colorMode, children}) { // provide a way to experiment with light and dark theme
 
     // Firefly is setup to take the device's color mode
     // To set device mode on your mac; AppleMenu -> System Settings -> Appearance
 
     const { activeMode, setMode } = useColorMode();
 
-    const colorMode = getAppOptions().theme?.colorMode;
     // if colorMode is set; must use this mode
     // To add mode switching; make sure colorMode is not set.
     // Then, add a component(Button) to trigger 'setMode'.
