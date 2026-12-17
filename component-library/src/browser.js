@@ -1,8 +1,11 @@
-// The Firefly chunk: everything in the library, with Firefly imported statically. Not an entry point of the package.
+// The real Firefly components and functions, in one bundle that the browser downloads when Firefly is first needed.
 //
-// Browser only. Importing this module evaluates Firefly, which needs `window`, `document` and friends, so it
-// fails on a host app's server. The shell (`src/shell/load.js`) loads it with a dynamic import in the browser, and
-// its stand-ins for components and functions take the real ones from it.
+// Host apps do not import this file. They import the placeholders in `src/shell/`, which have the same names
+// (`DataTable`, `dispatchTableSearch`). `loadFirefly()` in `src/shell/load.js` downloads this bundle, and each
+// placeholder then uses the real component or function from it.
+//
+// It must load only in a browser: Firefly needs `window` and `document` as soon as it is imported, so importing this
+// file on a host app's server fails.
 
 export * from '../index.js';
 export * as tables from './tables/index.js';

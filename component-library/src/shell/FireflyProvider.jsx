@@ -43,7 +43,7 @@ export function FireflyProvider({serverUrl, appOptions, theme, colorScheme = 'li
         return () => { mounted = false; };
     }, []); // Firefly starts once per page, so later changes to serverUrl or appOptions are not picked up
 
-    // Components render once the theme is set, so they never show another one first.
+    // Set the theme before `ready`: Firefly's components wait for `ready`, so they never flash the default theme first.
     useLayoutEffect(() => {
         if (!firefly) return;
         firefly.setFireflyTheme(theme, colorScheme);
@@ -77,14 +77,14 @@ export function useFirefly() {
  * provider's fallback until the browser has loaded and started Firefly, then renders the real component.
  *
  * @param {string} displayName
- * @param {(firefly: object) => import('react').ComponentType} pick  returns the real component from the Firefly module
+ * @param {(firefly: object) => import('react').ComponentType} getComponent  returns the real component from the Firefly module
  * @param {'panel'|'inline'|'none'} [root='inline']  the FireflyRoot drawn around the component.
  *   panel: the host's `sx` and `style` size the root, and the component fills it (tables, charts, images).
  *   inline: the root takes the component's own size (inputs).
  *   none: for a component that only holds the host app's content, which must keep the host app's theme.
  * @returns {import('react').ComponentType}
  */
-export function lazyComponent(displayName, pick, root = 'inline') {
+export function lazyComponent(displayName, getComponent, root = 'inline') {
     const defaultErrorFallback = (error) => (
         <div role='alert'>{`Firefly cannot show <${displayName}>: ${error?.message ?? error}`}</div>
     );
@@ -95,7 +95,7 @@ export function lazyComponent(displayName, pick, root = 'inline') {
         if (error) return root === 'none' ? props.children : errorFallback(error);
         if (!ready) return fallback;
 
-        const FireflyComponent = pick(firefly);
+        const FireflyComponent = getComponent(firefly);
         const {FireflyRoot} = firefly;
         let content;
         if (root === 'none') {

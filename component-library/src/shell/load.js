@@ -46,15 +46,15 @@ export async function initFirefly({serverUrl, appOptions} = {}) {
  * Makes the shell's stand-in for one Firefly function that needs a running Firefly.
  *
  * @param {string} name
- * @param {(firefly: object) => Function} pick  returns the real function from the Firefly module
+ * @param {(firefly: object) => Function} getFunction  returns the real function from the Firefly module
  * @returns {Function} calls the real function and returns its result; throws if Firefly has not started yet
  */
-export function lazyFunction(name, pick) {
+export function lazyFunction(name, getFunction) {
     return (...args) => {
         if (!loaded) {
             throw new Error(`${name}() needs Firefly, which has not started yet. Call it once \`ready\` from ` +
                 'useFirefly() is true, or after initFirefly() has resolved.');
         }
-        return pick(loaded)(...args);
+        return getFunction(loaded)(...args);
     };
 }
