@@ -9,6 +9,7 @@ import static edu.caltech.ipac.util.FormatUtil.Format.*;
 import edu.caltech.ipac.firefly.server.ServerCommandAccess;
 import edu.caltech.ipac.firefly.data.FileInfo;
 import edu.caltech.ipac.firefly.server.ServerContext;
+import edu.caltech.ipac.firefly.server.util.ResponseUtil;
 import edu.caltech.ipac.firefly.server.query.SearchManager;
 import edu.caltech.ipac.firefly.server.util.Logger;
 import edu.caltech.ipac.firefly.server.SrvParam;
@@ -79,10 +80,7 @@ public class HttpServCommands {
                     json.put("success", false);
                     json.put("error",  e.getMessage());
                 }
-                String rVal = json.toJSONString();
-                res.setContentType(JSON.mime());
-                res.setContentLength(rVal.length());
-                res.getOutputStream().print(rVal);
+                ResponseUtil.sendText(res, JSON.mime(), json.toJSONString());
                 return;
             }
 

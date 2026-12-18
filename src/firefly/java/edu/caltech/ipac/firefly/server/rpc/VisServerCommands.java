@@ -10,6 +10,7 @@ import edu.caltech.ipac.firefly.server.ServerCommandAccess;
 import edu.caltech.ipac.firefly.server.SrvParam;
 import edu.caltech.ipac.firefly.server.servlets.HiPSRetrieve;
 import edu.caltech.ipac.firefly.server.util.Logger;
+import edu.caltech.ipac.firefly.server.util.ResponseUtil;
 import edu.caltech.ipac.firefly.server.visualize.CtxControl;
 import edu.caltech.ipac.firefly.server.visualize.DirectStretchUtils.CompressType;
 import edu.caltech.ipac.firefly.server.visualize.FluxValueUtil;
@@ -24,7 +25,6 @@ import edu.caltech.ipac.util.FileUtil;
 import edu.caltech.ipac.util.asdf.AsdfAccess;
 import edu.caltech.ipac.visualize.plot.ImagePt;
 import edu.caltech.ipac.visualize.plot.plotdata.FitsExtract;
-import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.json.simple.JSONArray;
@@ -178,12 +178,7 @@ public class VisServerCommands {
         }
 
         private static void sendJsonDataRet(HttpServletResponse res, Map<?,?> data) throws IOException {
-            String jsonData= makeJsonRetData(data);
-            res.setContentType(JSON.mime());
-            res.setContentLength(jsonData.length());
-            ServletOutputStream out = res.getOutputStream();
-            out.write(jsonData.getBytes());
-            out.close();
+            ResponseUtil.sendText(res, JSON.mime(), makeJsonRetData(data));
         }
 
         private static String makeJsonRetData(Map<?,?> data) {
@@ -346,17 +341,7 @@ public class VisServerCommands {
             result.put("data", data);
             JSONArray resultAry= new JSONArray();
             resultAry.add(result);
-            return escapeNonAscii(resultAry.toJSONString());
-        }
-
-        /** ServCommand sets the content length in characters, not bytes, so non-ASCII text would be cut off. Remove after FIREFLY-2206. */
-        private static String escapeNonAscii(String json) {
-            StringBuilder escaped= new StringBuilder(json.length());
-            for (char character : json.toCharArray()) {
-                if (character<128) escaped.append(character);
-                else escaped.append(String.format("\\u%04x", (int) character));
-            }
-            return escaped.toString();
+            return resultAry.toJSONString();
         }
     }
 

@@ -7,7 +7,7 @@ import edu.caltech.ipac.firefly.server.query.DataAccessException;
 import org.json.simple.JSONArray;
 import org.json.simple.JSONObject;
 import edu.caltech.ipac.firefly.server.util.Logger;
-import jakarta.servlet.ServletOutputStream;
+import edu.caltech.ipac.firefly.server.util.ResponseUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -48,11 +48,7 @@ public abstract class ServCommand extends ServerCommandAccess.HttpCommand {
             jsonData= makeOneEntryArray(json);
         }
 
-        res.setContentType(JSON.mime());
-        res.setContentLength(jsonData.length());
-        ServletOutputStream out = res.getOutputStream();
-        out.write(jsonData.getBytes());
-        out.close();
+        ResponseUtil.sendText(res, JSON.mime(), jsonData);
     }
 
     public boolean getCanCreateJson() { return true; }

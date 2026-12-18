@@ -7,6 +7,7 @@ import edu.caltech.ipac.firefly.data.userdata.UserInfo;
 import edu.caltech.ipac.firefly.server.ServerCommandAccess;
 import static edu.caltech.ipac.util.FormatUtil.Format.*;
 import edu.caltech.ipac.firefly.server.ServerContext;
+import edu.caltech.ipac.firefly.server.util.ResponseUtil;
 import edu.caltech.ipac.firefly.server.SrvParam;
 import edu.caltech.ipac.firefly.server.filters.CorsFilter;
 import edu.caltech.ipac.firefly.server.util.Logger;
@@ -45,11 +46,8 @@ public class CommandService extends BaseHttpServlet {
         String msg = rval.toJSONString();
         resetForError(req, res);
         res.setStatus(statusCode);
-        res.setContentLength(msg.length());
-        res.setContentType(JSON.mime());
-        res.setCharacterEncoding("UTF-8");
         try {
-            res.getOutputStream().print(msg);
+            ResponseUtil.sendText(res, JSON.mime(), msg);
         } catch (IOException e) {
             LOGGER.error("Unable to send error response to client.", e.getMessage());
         }
