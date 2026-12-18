@@ -80,7 +80,7 @@ export function FireflyLayout({footer, useDefaultExpandedView,
     }
 
     return (
-        <Sheet id='app-root' component={Stack} spacing={1} sx={{position:'absolute', inset:'0', ...sx}}>
+        <Sheet id='app-root' className='FireflyLayout' component={Stack} spacing={1} sx={{position:'absolute', inset:'0', ...sx}}>
             <Stack>
                 <BannerSection {...bannerProps} menu={menu} {...slotProps?.banner}/>
                 <LostConnection/>

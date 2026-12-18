@@ -566,6 +566,7 @@ function LandingTab({size, text, color, variant,ref}) {
                     ...tabDivider(size,true), //add a divider at start too
                     // color: theme.vars.palette.success.plainColor,
                     px: appIcon ? 1 : undefined,
+                    py: appIcon ? 0 : undefined,
                     // '&[aria-selected="true"]': { // apply this to the selected tab
                     //     // color: theme.vars.palette.success.plainColor,
                     // }

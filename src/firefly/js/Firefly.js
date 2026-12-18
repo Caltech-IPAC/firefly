@@ -4,7 +4,7 @@
  */
 
 import 'isomorphic-fetch';
-import {Link, Stack} from '@mui/joy';
+import {Button, Link, Stack} from '@mui/joy';
 import React from 'react';
 import {createRoot} from 'react-dom/client';
 import {set, defer, once, isArray} from 'lodash';
@@ -22,7 +22,7 @@ import {LcViewer} from './templates/lightcurve/LcViewer.jsx';
 import {HydraViewer} from './templates/hydra/HydraViewer.jsx';
 import {routeEntry, ROUTER} from './templates/router/RouteHelper.jsx';
 import {initApi} from './api/ApiBuild.js';
-import {dispatchUpdateLayoutInfo} from './core/LayoutCntlr.js';
+import {dispatchShowDropDown, dispatchUpdateLayoutInfo} from './core/LayoutCntlr.js';
 import {FireflyRoot} from './ui/FireflyRoot.jsx';
 import {SIAv2SearchPanel} from './ui/tap/SIASearchRootPanel';
 import {getSIAv2ServicesByName} from './ui/tap/SiaUtil';
@@ -568,10 +568,9 @@ function BackToDefault() {
 
     return (
         <Stack direction='row' sx={{justifyContent: 'center'}}>
-            <Link level='title-md' underline='hover'
-                  onClick={() => { window.location.href = `?__action=layout.showDropDown&view=${action}`; }} >
-                {`Back to ${text}`}
-            </Link>
+            <Button level='title-md' underline='hover' onClick={() => dispatchShowDropDown({view: action})} >
+                {`Back to ${text} tab`}
+            </Button>
         </Stack>
     );
 }
@@ -582,9 +581,10 @@ export function NoResultsPage() {
        <LandingPage
            {...{
                slotProps: {
+                   bgContainer: {sx: {flexGrow: 1, display: 'flex', alignItems: 'center'}},
                    topSection: {
                        title: 'No Results Yet',
-                       desc: 'Choose from options above'
+                       desc: 'Choose from options above. Images, tables and charts you load will appear here.',
                    },
                    bottomSection: {
                        component: BackToDefault,

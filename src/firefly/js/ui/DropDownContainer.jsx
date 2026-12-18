@@ -4,7 +4,7 @@
 
 import React, {useContext, useEffect, useState} from 'react';
 import PropTypes from 'prop-types';
-import {Alert, Stack} from '@mui/joy';
+import {Alert, Box, Stack} from '@mui/joy';
 import {LANDING_PAGE_ACTION} from '../core/CoreConst';
 
 import {getDropDownInfo} from '../core/LayoutCntlr.js';
@@ -101,7 +101,7 @@ export function DropDownContainer ({style={}, visible:defVisible=false, selected
     if (layout) Object.assign(style, layout);
 
     return (
-        <Stack flexGrow={1} maxHeight={1}>
+        <Stack className='dropDownContainer' flexGrow={1} maxHeight={1}>
             {view && React.cloneElement(view, { initArgs } ) }
         </Stack>
     );
@@ -117,7 +117,13 @@ DropDownContainer.propTypes = {
 
 function LandingPageWrapper () {
     const {landingPage} = useContext(AppPropertiesCtx);
-    return landingPage ? landingPage : <div/>;
+    return (
+        landingPage
+            ? <Box className={'landingPageWrapper'} sx={{width:1,height:1}}>
+                {landingPage}
+            </Box>
+            : false
+    );
 }
 
 export function Alerts() {
