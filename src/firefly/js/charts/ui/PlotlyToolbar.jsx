@@ -354,7 +354,8 @@ function ExpandBtn({chartId} ){
 }
 
 export function ActiveTraceSelect({sx={}, chartId, activeTrace}) {
-    // subscribed: read during render, the React Compiler would keep the old names after a trace is renamed
+    // subscribed: React Compiler re-runs a store read during render only when chartId or activeTrace
+    // changes, so a renamed trace kept its old label. Returns just the names, so only a name change re-renders
     const traceNames = useStoreConnector(() => getChartData(chartId)?.data?.map((trace, idx) => get(trace, 'name', `trace ${idx}`)), [chartId]);
     if (!traceNames || traceNames.length < 2) return null;
 

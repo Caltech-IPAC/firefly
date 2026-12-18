@@ -583,8 +583,8 @@ class LcPFOptionsBox extends PureComponent {
  */
 
 function LcPFOptions({fields}) {
-    // read from the fields prop (kept current by LcPFOptionsBox), not FieldGroupCtx getVal: getVal never changes,
-    // so the React Compiler would keep the first values and the slider would not follow the period
+    // values come from the fields prop, which LcPFOptionsBox updates whenever a period finder field changes.
+    // React Compiler caches a value until its inputs change, and fields is the input that changes with them
     const getVal = (key) => fields?.[key]?.value;
     const peridogramTbl= useStoreConnector(() => getTblById(LC.PERIODOGRAM_TABLE));
     if (!fields) return <span />;   // when there is no field defined in the beginning

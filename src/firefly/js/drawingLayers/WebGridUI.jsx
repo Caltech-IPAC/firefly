@@ -33,7 +33,8 @@ const coordinateOptionArray = [
  */
 function WebGridUI({drawLayer,pv}) {
 
-   // subscribed: read during render, the React Compiler would keep the first preference and the dropdown would snap back
+   // useStoreConnector re-renders when the coordinate preference changes, so the dropdown shows the user's choice.
+   // React Compiler caches a value until its inputs change, and this read has no inputs
    const pref= useStoreConnector(() => getPreference(COORDINATE_PREFERENCE));
    return  (
            <ListBoxInputFieldView

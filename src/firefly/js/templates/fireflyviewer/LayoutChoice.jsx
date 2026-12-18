@@ -79,7 +79,8 @@ export function LayoutChoiceLayoutVisual({closeSideBar}) {
 
     const {showCoverage} = images;
     const coverageRight= showCoverage && coverageSide===RIGHT;
-    // from the subscribed mode: a second getLayouInfo() read here is cached by the React Compiler and goes stale
+    // mode comes from the useStoreConnector above, so the selected layout updates when the user picks another one.
+    // React Compiler caches a value until its inputs change, and mode is the input that changes with the layout
     const currLayoutMode= mode?.standard?.toString() ?? triViewKey;
     const isTriViewPossible = (showImages||showCoverage) && showXyPlots && showTables;
 
@@ -231,7 +232,7 @@ export function LayoutChoice({closeSideBar, haveResults}) {
     const {showCoverage} = images;
     const coverageRight= showCoverage && coverageSide===RIGHT;
     const coverageLeft= showCoverage && coverageSide===LEFT;
-    const currLayoutMode= mode?.standard?.toString() ?? triViewKey;      // subscribed mode, see LayoutChoiceLayoutVisual
+    const currLayoutMode= mode?.standard?.toString() ?? triViewKey;      // from the subscribed state, as in LayoutChoiceLayoutVisual
     const isTriViewPossible = (showImages||coverageLeft) && (showXyPlots||coverageRight) && showTables;
 
     const covSideOptions= getCovSideOptions(currLayoutMode, showImages);

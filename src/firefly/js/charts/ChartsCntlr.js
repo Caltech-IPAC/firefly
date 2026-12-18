@@ -821,7 +821,8 @@ function reduceUI(state={}, action={}) {
         case (CHART_UI_EXPANDED) :
             return updateSet(state, 'expanded', action.payload);
         case (CHART_REMOVE) :
-            // keep the expanded viewer and its saved layout: the viewer may still hold other charts
+            // remove only the deleted chart's id: the expanded view still uses expandedViewerId to pick its panel
+            // (without it, it falls back to Active Chart) and layout to restore single/grid on close
             if (get(action.payload, 'chartId') === get(getExpandedChartProps(), 'chartId')) {
                 return updateSet(state, 'expanded', omit(state.expanded, 'chartId'));
             }

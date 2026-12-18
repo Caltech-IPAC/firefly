@@ -37,7 +37,8 @@ const xYTblKey= 'xyplots | tables';
 export const TriViewPanel= memo(( {showViewsSwitch=true, leftButtons, centerButtons, rightButtons} ) => {
     const {landingPage,initLoadingMessage,apiHandlesExpanded=false}= useContext(AppPropertiesCtx);
     const state= useStoreConnector(() => pick(getLayouInfo(), stateKeys));
-    // subscribed, not read in makeExpandedChart: the React Compiler would keep the first expanded chart's viewer
+    // useStoreConnector re-renders when a chart is expanded or closed, so the expanded view shows that chart's viewer panel.
+    // React Compiler caches a value until its inputs change, so makeExpandedChart gets the viewer and chart as arguments
     const {expandedViewerId, chartId:expandedChartId}= useStoreConnector(() => getExpandedChartProps());
     const {title, mode, showTables, showImages, showXyPlots, images={}, coverageSide=LEFT, initLoadCompleted} = state;
     const {expanded, standard=triViewKey, closeable} = mode ?? {};
