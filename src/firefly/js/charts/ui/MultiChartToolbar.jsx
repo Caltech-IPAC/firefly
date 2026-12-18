@@ -126,7 +126,8 @@ const MultiChartStd = ({viewerId, layoutType, activeItemId}) => {
 
 
 const MultiChartExt = ({viewerId, layoutType, activeItemId}) => {
-    // subscribed: read from getMultiViewRoot() during render, the React Compiler would keep the first items and layout
+    // subscribed: a store read during render is re-run only when viewerId changes, so the
+    // item list and single/grid highlight went stale after a chart was deleted or the layout switched
     const viewer = useStoreConnector(() => getViewer(getMultiViewRoot(), viewerId), [viewerId]);
     const viewerItemIds = viewer?.itemIdAry ?? [];
 

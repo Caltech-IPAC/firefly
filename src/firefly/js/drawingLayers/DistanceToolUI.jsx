@@ -26,7 +26,8 @@ function DistanceToolUI({drawLayer,pv}) {
     const cc = CsysConverter.make(plot);
     const isWorld = hasWCSProjection(cc);
     const unitStyle = getUnitStyle(cc, isWorld);
-    // subscribed: read during render, the React Compiler would keep the first unit and the radio would snap back
+    // useStoreConnector re-renders when the unit preference changes, so the radio shows the user's choice.
+    // React Compiler caches a value until its inputs change, and a preference isn't an input of this component
     const pref = useStoreConnector(() => getUnitPreference(unitStyle), [unitStyle]);
     const options = (unitStyle === UNIT_ALL) ? worldUnit.concat(pixelUnit)
                                              : ((unitStyle === UNIT_NO_PIXEL)? worldUnit : pixelUnit);

@@ -105,7 +105,8 @@ export function ScatterOptions({activeTrace:pActiveTrace, tbl_id:ptbl_id, chartI
 export function ScatterCommonOptions({activeTrace:pActiveTrace, tbl_id:ptbl_id, chartId, groupKey, ...props}) {
 
     const {activeTrace, tbl_id, noColor, multiTrace} = getChartProps(chartId, ptbl_id, pActiveTrace);
-    // not named Symbol: a local Symbol hides the global one, which React Compiler output uses (Symbol.for)
+    // not named Symbol: compiled code calls the built-in Symbol.for(...) for its cache checks,
+    // and a local variable named Symbol would hide it in this function and crash the render
     const {Symbol:SymbolInput, ColorMap, ColorSize, ColorScale, Mode} = useScatterInputs({activeTrace, tbl_id, chartId, groupKey});
     const {ChooseTrace, Name, Color} = useBasicOptions({activeTrace, tbl_id, chartId, groupKey});
     const colValStats = useTableColValStats(tbl_id);
