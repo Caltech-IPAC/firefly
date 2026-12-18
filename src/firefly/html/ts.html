@@ -14,7 +14,8 @@
                 template: 'LightCurveViewer',           // set to app mode, instead of api.
                 appTitle: 'Time Series Tool',
                 menu: [
-                    {label:'Upload', action:'LCUpload'},
+                    {label:'Time Series', action: 'LandingPage'},
+                    {label:'Upload', action:'LCUpload', landing:true, primary: true},
                     {label:'Help', action:'app_data.helpLoad', type:'COMMAND'},
                 ],
             },

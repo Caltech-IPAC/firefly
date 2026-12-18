@@ -83,7 +83,7 @@ export  default function RoutedApp({slotProps, menu, mainPanel, children, dropdo
         );
     }
 
-    const landingPage = <Slot component={HydraLanding} slotProps={mSlotProps?.landing}/>;
+    const landingPage = <Slot component={HydraLanding} slotProps={mSlotProps?.emptyResults??mSlotProps?.landing}/>;
 
     const results = outlet || children || (search ? mainPanel || landingPage : landingPage);
 
