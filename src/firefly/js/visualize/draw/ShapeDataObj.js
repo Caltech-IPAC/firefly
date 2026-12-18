@@ -876,13 +876,17 @@ export function drawText(drawObj, ctx, plot, inPt, drawParams) {
     if (!pv) return false;
     
     const {text, textOffset, renderOptions, rotationAngle, isLonLine, textBaseline= 'top',
-           textAngle=0, offsetOnScreen=false}= drawObj;
+           textAngle=0, offsetOnScreen=false, textGap=0}= drawObj;
     let { textAlign='start'} = drawObj;
     //the angle of the grid line
     let angle;
     let pvAngle=undefined;
 
-    if (rotationAngle){
+    if (rotationAngle && drawObj.isDeviceAngle) {
+        // the angle is already the final on-screen angle, the plot view rotation and flip are included
+        angle = parseFloat( rotationAngle.substring(0,  rotationAngle.length-3));
+    }
+    else if (rotationAngle){
         const lineAngle = parseFloat( rotationAngle.substring(0,  rotationAngle.length-3));
         pvAngle = pv.flipY? 180 - pv.rotation:pv.rotation;
         if (pvAngle>0) {
@@ -937,6 +941,12 @@ export function drawText(drawObj, ctx, plot, inPt, drawParams) {
 
     if (textAngle) {
         angle = angle ? angle - textAngle : -textAngle;
+    }
+
+    if (textGap) { // move the text toward its top, away from the point (for example a line it labels)
+        const rad= (angle||0)*Math.PI/180;
+        x+= Math.sin(rad)*textGap;
+        y-= Math.cos(rad)*textGap;
     }
 
     const {fontName, fontSize, fontWeight, fontStyle}= drawParams;

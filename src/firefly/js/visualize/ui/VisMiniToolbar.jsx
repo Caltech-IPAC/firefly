@@ -38,8 +38,8 @@ import {isHiPS, isImage} from 'firefly/visualize/WebPlot.js';
 import {getPreference} from '../../core/AppDataCntlr.js';
 import {useStoreConnector} from '../../ui/SimpleComponent.jsx';
 import {
-    dispatchChangeActivePlotView, dispatchChangeExpandedMode, dispatchChangeHiPS, dispatchFlip, dispatchRestoreDefaults,
-    dispatchRotate
+    dispatchChangeActivePlotView, dispatchChangeCenterOfProjection, dispatchChangeExpandedMode, dispatchChangeHiPS,
+    dispatchFlip, dispatchRestoreDefaults, dispatchRotate
 } from '../ImagePlotDispatch';
 import {isHiPSFitsCube} from '../HiPSUtil.js';
 import {ExpandType} from '../VisConst';
@@ -184,7 +184,7 @@ const VisMiniToolbarView= memo( ({visRoot,dlCount,manageExpand, expandGrid, moda
     };
 
     let showRotateLocked= false;
-    if (plot) showRotateLocked = image ? pv.plotViewCtx.rotateNorthLock : plot.imageCoordSys===CoordinateSys.EQ_J2000;
+    if (plot) showRotateLocked = image ? pv.plotViewCtx.rotateNorthLock : isHiPSEqNorthUp(plot);
     const rS= { display: 'flex', alignItems:'center', position: 'relative', whiteSpace: 'nowrap' };
 
     return (
@@ -254,9 +254,24 @@ VisMiniToolbarView.propTypes= {
     menuItemKeys: PropTypes.object,
 };
 
+/**
+ * @param {WebPlot} plot - a HiPS plot
+ * @return {boolean} true if the HiPS is in Equatorial J2000 and north is straight up (roll 0)
+ */
+function isHiPSEqNorthUp(plot) {
+    if (plot.imageCoordSys!==CoordinateSys.EQ_J2000) return false;
+    const roll= ((((plot.projection.header.hipsRoll ?? 0) % 360) + 360) % 360);
+    return roll<1e-6 || roll>360-1e-6;
+}
+
 function doRotateNorth(pv,rotate) {
     if (isHiPS(primePlot(pv))) {
+        // changing the coordinate system makes the HiPS north up, so this also turns a rotated or upside down
+        // Equatorial HiPS north up. Like the orientation menu, choosing north up locks the poles.
         dispatchChangeHiPS( {plotId:pv.plotId,  coordSys: rotate?CoordinateSys.EQ_J2000:CoordinateSys.GALACTIC});
+        if (rotate && !(pv.plotViewCtx.hipsLockPoles ?? true)) {
+            dispatchChangeCenterOfProjection({plotId:pv.plotId, lockPoles:true});
+        }
     }
     else {
         dispatchRotate({plotId:pv.plotId, rotateType:rotate?RotateType.NORTH:RotateType.UNROTATE});

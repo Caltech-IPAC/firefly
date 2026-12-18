@@ -1177,6 +1177,9 @@ export const pvEqualExScroll= memorizeLastCall((pv1,pv2) => {
                 p1.blankColor!==p2.blankColor ||
                 p1.rawData!==p2.rawData ||
                 p1.projection.header.maptype!==p2.projection.header.maptype ||
+                // a HiPS changing between north up (no roll) and rotated (any roll), the roll itself changes
+                // on every drag step with free rotation, so only this change is compared
+                !(p1.projection.header.hipsRoll) !== !(p2.projection.header.hipsRoll) ||
                 p1.plotState !== p2.plotState) result= false;
         }
     }
@@ -1300,7 +1303,10 @@ export function canConvertBetweenHipsAndFits(pv) {
 
 /**
  * return an angle that will rotate the pv to match the rotation of masterPv. The angle is the one passed
- * to dispatchRotate with RotateType.ANGLE
+ * to dispatchRotate with RotateType.ANGLE.
+ * Both plots are measured at the same point: the center of an image master, or the center of projection of a
+ * HiPS master, which is where WCS matched images are centered. North turns quickly near a pole, so measuring the
+ * plots at different points would not match them.
  * @param {PlotView} masterPv
  * @param {PlotView} pv
  * @return {number}
@@ -1309,7 +1315,7 @@ export function getMatchingRotationAngle(masterPv, pv) {
     const masterPlot = primePlot(masterPv);
     const plot = primePlot(pv);
     if (!plot || !masterPlot) return 0;
-    const centerMasterPlot= isImage(masterPlot) ? getCenterPtOfPlot(masterPlot) : undefined; // if image use center point method
+    const centerMasterPlot= isImage(masterPlot) ? getCenterPtOfPlot(masterPlot) : getCenterOfProjection(masterPlot);
     const masterNorth= getScreenNorthAngle(masterPv,masterPlot,centerMasterPlot);
     const imageAngle= getRotationAngle(plot,centerMasterPlot);
     const targetRotation= isEastDisplayedLeft(pv,plot) ? imageAngle - masterNorth : masterNorth + imageAngle;

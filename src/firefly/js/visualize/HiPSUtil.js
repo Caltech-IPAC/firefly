@@ -27,8 +27,8 @@ import {makeDevicePt, makeImagePt, makeWorldPt} from './Point.js';
 import {makeHiPSProjection} from './projection/Projection';
 import RangeValues, {ABSOLUTE_STR, STRETCH_ASINH, ZSCALE} from './RangeValues';
 import {IMAGE} from './VisConst';
-import {computeDistance, convertCelestial, toDegrees, toRadians} from './VisUtil.js';
-import {changeHiPSProjectionCenter, getScreenPixScaleArcSec, isHiPS, isHiPSAitoff} from './WebPlot.js';
+import {computeDistance, convertCelestial, getPositionAngle, toDegrees, toRadians} from './VisUtil.js';
+import {getScreenPixScaleArcSec, isHiPS, isHiPSAitoff, makeHiPSScaleReferencePlot} from './WebPlot.js';
 import WebPlotRequest, {TitleOptions} from './WebPlotRequest';
 
 
@@ -324,9 +324,7 @@ export function getHiPSZoomLevelForFOV(pv, fov) {
     const plot= primePlot(pv);
     if (!plot || !width || !height) return 1;
    
-    // make version of plot centered at 0,0 with zoom level 1
-    const tmpPlot= changeHiPSProjectionCenter({...plot, zoomFactor:1}, makeWorldPt(0,0, plot.imageCoordSys));
-    const cc= CysConverter.make(tmpPlot);
+    const {cc}= makeHiPSScaleReferencePlot({...plot, zoomFactor:1});
     const pt1= cc.getDeviceCoords( makeWorldPt(0,0, plot.imageCoordSys));
     const pt2= cc.getDeviceCoords( makeWorldPt(fov/2,0, plot.imageCoordSys));
     if (!pt1 || !pt2) return 0;
@@ -697,6 +695,26 @@ export function isTileInside(norder1, npix1, norder2, npix2) {
 
     return (npix1 >= base_npix) && (npix1 < (base_npix+subTotal));
 
+}
+
+/**
+ * Convert a HiPS view roll to another coordinate system, so the view keeps the same orientation on the sky.
+ * The roll is the position angle of the screen-up direction, so it changes by the position angle, in the new
+ * coordinate system, of the old coordinate system's north.
+ * @param {number} roll - degrees, in the coordinate system of wp
+ * @param {WorldPt} wp - the center of projection
+ * @param {CoordinateSys} toCsys
+ * @return {number} roll in toCsys, degrees in the range [0,360)
+ */
+export function convertHiPSRoll(roll, wp, toCsys) {
+    if (!wp || !toCsys || wp.cSys===toCsys) return roll;
+    const delta= .001; // degrees
+    const north= wp.y+delta<=90 ? makeWorldPt(wp.x, wp.y+delta, wp.cSys) : makeWorldPt(wp.x+180, 180-wp.y-delta, wp.cSys);
+    const c= convertCelestial(wp, toCsys);
+    const n= convertCelestial(north, toCsys);
+    if (!c || !n) return roll;
+    const northPa= getPositionAngle(c.x, c.y, n.x, n.y);
+    return (((roll + northPa) % 360) + 360) % 360;
 }
 
 /**

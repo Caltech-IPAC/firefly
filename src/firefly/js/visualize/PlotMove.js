@@ -2,6 +2,7 @@ import {getCenterOfProjection, getFoV, primePlot} from './PlotViewUtil';
 import {CysConverter} from './CsysConverter';
 import {makeDevicePt, makeScreenPt} from './Point';
 import {isImage} from './WebPlot';
+import {findHiPSRollForNewCenter} from './projection/Projection.js';
 
 /**
  * Call the function when drag is beginning.  It returns a function that is call on each drag event.
@@ -11,7 +12,8 @@ import {isImage} from './WebPlot';
  * @param {ScreenPt} originalScrollPt
  * @param mouseDownScreenPt
  * @param {PlotView} startingPlotView
- * @return {function({number}, {number})}
+ * @return {function({number}, {number})} - for images returns the new scroll point (ScreenPt),
+ *            for HiPS returns {wp:WorldPt, roll:number}, the new center of projection and view roll
  */
 export function plotMove(originalDeviceX, originalDeviceY, originalScrollPt, mouseDownScreenPt, startingPlotView) {
 
@@ -70,13 +72,16 @@ export function plotMove(originalDeviceX, originalDeviceY, originalScrollPt, mou
             if (!newWp) return null;
 
 
-            if (newWp.y < -89.7) newWp.y = -89.7;
-            if (newWp.y > 89.7) newWp.y = 89.7;
+            // Keep the view continuous as the center moves.
+            // Poles locked (default): north stays up or down, the roll flips when the center goes over a pole.
+            // Poles unlocked: free rotation, like turning a globe, so a pole can be dragged anywhere.
+            const lockPoles= pv?.plotViewCtx?.hipsLockPoles ?? true;
+            const roll= findHiPSRollForNewCenter(actionPlot.projection.header, newWp.x, newWp.y, lockPoles);
 
             lastDevPt = newDevPt;
             lastWorldPt = newWp;
 
-            return newWp;
+            return {wp:newWp, roll};
 
         };
     }

@@ -104,20 +104,25 @@ export function isEastLeftOfNorth(plot) {
     const worldOffset = plot.projection.getPixelScaleDegree() * 10;
 
     const cc = CysConverter.make(plot);
-    const wptC = cc.getWorldCoords(makeImageWorkSpacePt(mx, my));
-    if (!wptC) return true;
-    const wptNorth = makeWorldPt(wptC.x, wptC.y + worldOffset);
-    const wptE = makeWorldPt(wptC.x + worldOffset, wptC.y);
-    if (!wptE) return true;
+    const wptCenter = cc.getWorldCoords(makeImageWorkSpacePt(mx, my));
+    if (!wptCenter) return true;
+    // East is on the same side of north everywhere on the image, so near a pole measure at a point moved away from
+    // the pole. Close to a pole a step east is a tiny circle around the pole and does not show the east direction.
+    const poleMargin = 90 - 3 * worldOffset;
+    const wptC = Math.abs(wptCenter.y) <= poleMargin ? wptCenter :
+        makeWorldPt(wptCenter.x, Math.sign(wptCenter.y) * poleMargin, wptCenter.cSys);
+    // all three points are image points, so they are measured the same way
+    const impC = cc.getImageCoords(wptC);
+    // the east step is divided by cos(dec) so it is as long as the north step
+    const cosDec = Math.cos(wptC.y * Math.PI / 180);
+    const impNorth = cc.getImageCoords(makeWorldPt(wptC.x, wptC.y + worldOffset, wptC.cSys));
+    const impE = cc.getImageCoords(makeWorldPt(wptC.x + worldOffset / cosDec, wptC.y, wptC.cSys));
+    if (!impC || !impNorth || !impE) return true;
 
-    const impNorth = cc.getImageCoords(wptNorth);
-    const impE = cc.getImageCoords(wptE);
+    const angleN = getAngleInDeg(impC.x, impC.y, impNorth.x, impNorth.y);
+    const angleE = getAngleInDeg(impC.x, impC.y, impE.x, impE.y);
 
-
-    const angleN = getAngleInDeg(mx, my, impNorth.x, impNorth.y);
-    const angleE = getAngleInDeg(mx, my, impE.x, impE.y);
-
-    return ((angleE - angleN) + 360) % 360 < 180;
+    return (((angleE - angleN) % 360) + 360) % 360 < 180;
 }
 
 /**
@@ -193,8 +198,8 @@ export function isImageCoveringArea(plot, pt, width, height) {
  */
 export function getTopmostVisiblePoint(plot, viewDim, xOff, yOff) {
     const cc = CysConverter.make(plot);
-    const ipt = cc.getImageCoords(makeDevicePt(xOff, yOff));
-    if (isImageCoveringArea(plot, ipt, 2, 2)) return ipt;
+    const offsetPt = makeDevicePt(xOff, yOff);
+    if (isImageCoveringArea(plot, offsetPt, 2, 2)) return offsetPt;
 
 
     const {dataWidth, dataHeight} = plot;
@@ -228,10 +233,10 @@ export function getTopmostVisiblePoint(plot, viewDim, xOff, yOff) {
     }
 
     const zXoff = xOff / plot.zoomFactor;
-    const zYoff = xOff / plot.zoomFactor;
+    const zYoff = yOff / plot.zoomFactor;
 
     const tryPts = [
-        makeImagePt(1 + zXoff, 1 + zXoff),
+        makeImagePt(1 + zXoff, 1 + zYoff),
         makeImagePt(plot.dataWidth - zXoff, 1 + zYoff),
         makeImagePt(plot.dataWidth - zXoff, plot.dataHeight - zYoff),
         makeImagePt(1 + zXoff, plot.dataHeight - zYoff),

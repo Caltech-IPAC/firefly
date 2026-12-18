@@ -170,11 +170,13 @@ export function dispatchChangeHipsImageConversion({plotId, hipsImageConversionCh
  * @param {WorldPt} [p.centerProjPt]
  * @param {String} [p.blankColor] set the background color of the hips if is is a blank hips
  * @param {boolean} [p.applyToGroup] apply to the whole group it is locked
+ * @param {boolean} [p.keepRoll] when coordSys is set: if true keep the orientation of the view (a HiPS already in
+ *                  coordSys is not changed), if false the HiPS is made north up in coordSys
  * @param {Function} [p.dispatcher] only for special dispatching uses such as remote
  */
 export function dispatchChangeHiPS({ plotId, hipsUrlRoot, coordSys, centerProjPt, cubeIdx, blankColor,
-                                       applyToGroup=true, dispatcher= flux.process }) {
-    dispatcher( { type: CHANGE_HIPS, payload: {plotId, hipsUrlRoot, coordSys, cubeIdx, applyToGroup, centerProjPt, blankColor} });
+                                       applyToGroup=true, keepRoll=false, dispatcher= flux.process }) {
+    dispatcher( { type: CHANGE_HIPS, payload: {plotId, hipsUrlRoot, coordSys, cubeIdx, applyToGroup, centerProjPt, blankColor, keepRoll} });
 }
 
 /**
@@ -669,6 +671,9 @@ export function dispatchProcessScroll({plotId, scrollPt, disableBoundCheck = fal
  * @param {string} p.plotId
  * @param {WorldPt|undefined} [p.centerProjPt] new center, if undefined just keep the same center
  * @param {boolean} [p.fullSky] if true AITOFF, false half sky, undefined then don't change
+ * @param {number} [p.roll] HiPS view rotation in degrees, 0: north up, 180: north down, undefined then don't change
+ * @param {boolean} [p.lockPoles] HiPS: true keeps north up or down when dragging, false allows free rotation,
+ *                  undefined then don't change. Turning it on rounds the current rotation to north up or down.
  * @param {boolean} [p.doWcsImageMatching]
  * @param {Function} [p.dispatcher] only for special dispatching uses such as remote
  */
@@ -676,10 +681,12 @@ export function dispatchChangeCenterOfProjection({
                                                      plotId,
                                                      centerProjPt,
                                                      fullSky,
+                                                     roll,
+                                                     lockPoles,
                                                      doWcsImageMatching,
                                                      dispatcher = flux.process
                                                  }) {
-    dispatcher({type: CHANGE_CENTER_OF_PROJECTION, payload: {plotId, centerProjPt, doWcsImageMatching, fullSky}});
+    dispatcher({type: CHANGE_CENTER_OF_PROJECTION, payload: {plotId, centerProjPt, doWcsImageMatching, fullSky, roll, lockPoles}});
 }
 
 /**

@@ -7,17 +7,18 @@ import {makeRegionPolygon} from '../region/Region.js';
 import {drawRegions} from '../region/RegionDrawer.js';
 import {
     getMocOrderIndex, getMocSidePointsNuniq, getCornerForPix, getMocNuniq,
-    isTileVisibleByPosition, initSidePoints, NSIDE4, getSidePointsNorder, NSIDE2
+    isTileVisibleByPosition, initSidePoints, NSIDE4, getSidePointsNorder, NSIDE2, getSideNeighbor
 } from '../HiPSMocUtil.js';
 import {
     getHealpixCornerTool, getAllVisibleHiPSCells, getPointMaxSide, getHiPSNorderlevel, getProGradeTilePixels
 } from '../HiPSUtil.js';
 import DrawOp from './DrawOp.js';
+import DrawUtil from './DrawUtil.js';
 import CsysConverter, {CysConverter} from '../CsysConverter.js';
 import {Style, TextLocation,DEFAULT_FONT_SIZE} from './DrawingDef.js';
 import {rateOpacity} from '../../util/Color.js';
 import {distanceToPolygon} from '../VisUtil.js';
-import {isHiPSAitoff} from 'firefly/visualize/WebPlot.js';
+import {getDevPixScaleDeg, isHiPSAitoff} from 'firefly/visualize/WebPlot.js';
 import {getFoV} from 'firefly/visualize/PlotViewUtil.js';
 
 const MOC_OBJ= 'MOCObj';
@@ -27,6 +28,8 @@ const MAX_MAPORDER = 25;
 const PTILE_OPACITY_RATIO = 0.5;
 // const OUTLINE_OPACITY_RATIO = 0.8;
 const OUTLINE_OPACITY_RATIO = 1;
+const MAX_SIDE_SEGMENT_PIX= 40; // a tile smaller than this on the screen is drawn with its 4 corners
+const TILE_DEG_ORDER0= Math.sqrt(4*Math.PI/12) * 180/Math.PI; // approximate size of an order 0 HEALPix tile
 
 /**
  * Draw one or more polygons defined in Multi-Order Coverage Map, MOC.
@@ -71,15 +74,15 @@ const draw=  {
 	},
 
 	getCenterPt(drawObj) {
-		const {drawObjAry}= drawObj;
-        if (!drawObjAry) return makeWorldPt(xSum, ySum);
+		const ptsAry= getPtsAry(drawObj);
 		let xSum = 0;
 		let ySum = 0;
 		let xTot = 0;
 		let yTot = 0;
+        if (!ptsAry.length) return makeWorldPt(xSum, ySum);
 
-        drawObjAry.forEach( (obj) => {
-            obj?.pts?.forEach((wp) => {
+        ptsAry.forEach( (pts) => {
+            pts.forEach((wp) => {
                 xSum += wp.x;
                 ySum += wp.y;
                 xTot++;
@@ -91,9 +94,8 @@ const draw=  {
 
 	getScreenDist(drawObj,plot, pt) {
 		let minDist = Number.MAX_VALUE;
-		const {drawObjAry} = drawObj || {};
-        drawObjAry?.forEach( (dObj) => {
-            const d = distanceToPolygon(dObj.pts, plot, pt);
+        getPtsAry(drawObj).forEach( (pts) => {
+            const d = distanceToPolygon(pts, plot, pt);
             if (d < minDist) {
                 minDist = d;
             }
@@ -103,11 +105,19 @@ const draw=  {
 
 	draw(drawObj,ctx,plot,def,vpPtM,onlyAddToPath) {
         const drawParams= makeDrawParams(drawObj,def);
-		drawMoc(drawObj, ctx, plot, drawParams, vpPtM, onlyAddToPath);
+        if (drawObj.outlineLoops) {
+            drawMocOutline(drawObj, ctx, plot, drawParams, onlyAddToPath);
+        }
+        else {
+            drawMoc(drawObj, ctx, plot, drawParams, vpPtM, onlyAddToPath);
+        }
 	},
 
 	toRegion(drawObj, plot, def) {
-		return toRegion(drawObj.drawObjAry, plot, makeDrawParams(drawObj,def),drawObj.renderOptions);
+        const drawObjAry= drawObj.outlineLoops ?
+            drawObj.outlineLoops.map( (loop) => drawRegions([makeRegionPolygon(loop, {message: 'polygon2'})])[0]) :
+            drawObj.drawObjAry;
+		return toRegion(drawObjAry, plot, makeDrawParams(drawObj,def),drawObj.renderOptions);
 	},
 
 	translateTo(drawObj,plot, apt) { }, //todo - maybe unnecessary
@@ -124,6 +134,12 @@ export default {make,draw, MOC_OBJ, PTILE_OPACITY_RATIO};
 ////////////////////////////////////////////////
 ////////////////////////////////////////////////
 
+
+/**
+ * @param {Object} drawObj
+ * @return {Array.<Array.<WorldPt>>} the point arrays of the tiles, or the loops of the outline
+ */
+const getPtsAry= (drawObj) => drawObj?.outlineLoops ?? drawObj?.drawObjAry?.map( (o) => o?.pts).filter(Boolean) ?? [];
 
 function makeDrawParams(drawObj,def) {
     const style= drawObj.style || def.style || Style.STANDARD;
@@ -232,25 +248,33 @@ export class MocGroup {
         const {norder} = getHiPSNorderlevel(this.plot);
 
         this.hipsOrder = norder;
-        this.displayOrder = Math.max(this.minOrder, this.hipsOrder) + MAX_DEPTH;
+        // at most MAX_DEPTH orders deeper than the HiPS, but never less than the lowest order of the MOC
+        this.displayOrder = Math.max(this.minOrder, this.hipsOrder + MAX_DEPTH);
 
         //for the wide FOV the moc does not need to got has deep
         if (fov>300 && this.displayOrder>6) this.displayOrder-=2;
         else if (fov>290 && this.displayOrder>6) this.displayOrder-=1;
+        this.displayOrder = Math.max(this.minOrder, this.displayOrder); // the wide FOV reduction can go below minOrder
     }
 
     getVisibleTileMap() {          // init the visibleMap by finding visible tiles with the order less than displayOrder
         this.visibleMap = {};
         this.highestOrderInMap = 0;
+        // no map is needed deeper than the highest order of the MOC, the deepest map is the most expensive to make
+        const mapOrder= Math.min(this.displayOrder, MAX_MAPORDER, Math.max(this.maxOrder, 1));
+        const wholeSky= getFoV(this.plot) > 200;
 
-        new Array(Math.min(this.displayOrder, MAX_MAPORDER)).fill(0).map((i, idx) => idx + 1)
+        new Array(mapOrder).fill(0).map((i, idx) => idx + 1)
             .find((d) => {
                 if ((d > 1) && Object.keys(this.visibleMap[d - 1]).length > 5000) {
                     return true;
                 }
-                if (d>3 && getFoV(this.plot) > 200) return true;
-
-                set(this.visibleMap, [d], getVisibleTilesAtOrderPerNpix(this.plot, d, this.mocCsys));
+                // With the whole sky showing almost every tile is visible and finding the visible tiles of the higher
+                // orders is slow, use the children of the visible tiles of the order below. Stopping at order 3 here
+                // would round up small tiles to order 3, much larger than in a spherical view of the same sky.
+                const visibleSet= (d>3 && wholeSky) ?
+                    getChildTileSet(this.visibleMap[d-1]) : getVisibleTilesAtOrderPerNpix(this.plot, d, this.mocCsys);
+                set(this.visibleMap, [d], visibleSet);
                 this.highestOrderInMap = d;
                 return false;
             });
@@ -365,8 +389,8 @@ export class MocGroup {
         const pVisibleSet = this.visibleMap[toOrder];
         if (Object.keys(pVisibleSet).length === 0) return;             // no visible tiles at parent order
 
-        const includedNpixs = this.incNpixs?.[toOrder] ?? [];
-        const notIncludedNpixs = this.notIncNpixs?.[toOrder] ?? [];
+        const includedNpixs = this.incNpixs?.[toOrder] ?? new Set();
+        const notIncludedNpixs = this.notIncNpixs?.[toOrder] ?? new Set();
         const pNum = (fromOrder - toOrder);   // divide by 4 ** (from-to)
 
 
@@ -374,17 +398,17 @@ export class MocGroup {
             const {npix} = oneTile;
             const nextNpix = lowerNpix(npix, pNum);           // npix of parent tile at 'toOrder'
 
-            if (includedNpixs.includes(nextNpix) || notIncludedNpixs.includes(nextNpix)) {    // already tested
+            if (includedNpixs.has(nextNpix) || notIncludedNpixs.has(nextNpix)) {    // already tested
                 return false;
             }
 
             const tileInfo = this.isNotInsideMap(pVisibleSet, nextNpix);
             if (tileInfo.invisible) {                // parent tile is not visible
-                notIncludedNpixs.push(nextNpix);
+                notIncludedNpixs.add(nextNpix);
                 return false;
             }
             if (this.addingCandidates(nextNpix, toOrder, tileInfo.wpCorners, null, true)) {    // add tile to the return list
-                includedNpixs.push(nextNpix);
+                includedNpixs.add(nextNpix);
             }
             return (this.total >= this.TOTAL);
         });
@@ -536,10 +560,184 @@ function drawMoc(mocObj, ctx, cc, drawParams, vpPtM,onlyAddToPath) {
     });
 }
 
+/**
+ * Draw the loops of the outline of the combined MOC tiles. A segment is not drawn when an end is not on the
+ * projection (behind the sphere) or when it wraps around a projection like Aitoff.
+ * @param {Object} mocObj - draw object with outlineLoops
+ * @param ctx
+ * @param {CysConverter} cc
+ * @param {Object} drawParams
+ * @param {boolean} onlyAddToPath
+ */
+function drawMocOutline(mocObj, ctx, cc, drawParams, onlyAddToPath) {
+    const {color, lineWidth}= drawParams;
+    const checkWrap= Boolean(cc.projection?.isWrappingProjection?.());
+    if (!onlyAddToPath) DrawUtil.beginPath(ctx, color, lineWidth, mocObj.renderOptions);
+    for(const loop of mocObj.outlineLoops) {
+        let lastDev, lastWp;
+        for(let i= 0; i<=loop.length; i++) {
+            const wp= loop[i % loop.length];
+            const dev= cc.getDeviceCoords(wp);
+            if (dev && lastDev && !(checkWrap && cc.coordsWrap(lastWp, wp))) ctx.lineTo(dev.x, dev.y);
+            else if (dev) ctx.moveTo(dev.x, dev.y);
+            lastDev= dev;
+            lastWp= wp;
+        }
+    }
+    if (!onlyAddToPath) DrawUtil.stroke(ctx);
+}
+
+const OUTLINE_KEY_SCALE= 1e7; // vertices of neighbor tiles that agree to 1e-7 degrees are the same vertex
+
+/**
+ * A key for a tile vertex. Neighbor tiles compute their shared vertices separately, so the values can differ in the
+ * last digits, the longitude can be 0 or 360, and at a pole the longitude can be anything.
+ * @param {WorldPt} wp
+ * @return {string}
+ */
+function vertexKey(wp) {
+    const lat= Math.round(wp.y * OUTLINE_KEY_SCALE);
+    const atPole= Math.abs(lat) === 90 * OUTLINE_KEY_SCALE;
+    const lon= atPole ? 0 : Math.round((((wp.x % 360) + 360) % 360) * OUTLINE_KEY_SCALE) % (360 * OUTLINE_KEY_SCALE);
+    return `${lon},${lat}`;
+}
+
+// The corners of a tile are N, W, S, E. For each side of a tile in its base face's (x,y) (0: x+1, 1: y+1, 2: x-1,
+// 3: y-1), the two corners on the side and the two children along the side, in the same direction along the side.
+const SIDE_CORNERS= [[3,0],[0,1],[1,2],[2,3]];
+const SIDE_CHILDREN= [[1,3],[3,2],[2,0],[0,1]];
+const DEF_SIDE_LEVEL= 3;   // levels of points along a side when the screen scale is not known
+const MAX_SIDE_LEVEL= 8;
+
+/**
+ * Find the sides of the tiles that are on the outline of the combined tiles. A side is checked against the tile of
+ * the same order across it: if that tile is covered the side is inside a group, if nothing of it is covered the side
+ * is on the outline, otherwise the side is split in two and each half is checked one order deeper. So a side is only
+ * split where smaller tiles are next to it.
+ * @param {Array.<{norder:number, npix:number}>} allCells
+ * @return {Array.<{order:number, npix:number, side:number}>} the sides, or parts of sides, on the outline
+ */
+function findOutlineSides(allCells) {
+    const cells= new Set();
+    const partial= new Set();   // tiles with a cell inside but not covered by one cell
+    for(const {norder, npix} of allCells) {
+        cells.add(getMocNuniq(norder, npix));
+        for(let o= norder-1, p= Math.floor(npix/4); o>=0; o--, p= Math.floor(p/4)) {
+            const k= getMocNuniq(o, p);
+            if (partial.has(k)) break;   // its parents are already in
+            partial.add(k);
+        }
+    }
+    const isCovered= (order, npix) => {
+        for(let o= order, p= npix; o>=0; o--, p= Math.floor(p/4)) {
+            if (cells.has(getMocNuniq(o, p))) return true;
+        }
+        return false;
+    };
+    const outlineSides= [];
+    const addSide= (order, npix, side) => {
+        const nbr= getSideNeighbor(order, npix, side);
+        if (isCovered(order, nbr)) return;
+        if (!partial.has(getMocNuniq(order, nbr))) {
+            outlineSides.push({order, npix, side});
+            return;
+        }
+        SIDE_CHILDREN[side].forEach( (c) => addSide(order+1, npix*4 + c, side));
+    };
+    allCells.forEach( ({norder, npix}) => [0,1,2,3].forEach( (side) => addSide(norder, npix, side)));
+    return outlineSides;
+}
+
+/**
+ * @param {number} npix
+ * @param {number} side
+ * @param {number} level
+ * @return {Array.<number>} the npix of the tiles 'level' orders deeper along one side of the tile, in order
+ */
+function getSideTiles(npix, side, level) {
+    let tiles= [npix];
+    for(let i= 0; i<level; i++) tiles= tiles.flatMap( (t) => SIDE_CHILDREN[side].map( (c) => t*4 + c));
+    return tiles;
+}
+
+/**
+ * Make one draw object with the outline of the combined visible MOC tiles: closed loops around each group of tiles,
+ * without the sides between tiles. Each side on the outline is drawn with points spaced for the screen, so the
+ * number of points does not depend on how much deeper the smallest tiles are.
+ * @param {Object} mocObj - with allCells, the visible tiles
+ * @param {WebPlot} plot
+ * @param {CoordinateSys} mocCsys
+ * @param {Object} storedSidePoints
+ * @return {Object|undefined} a MOC draw object with outlineLoops, undefined if there are no tiles
+ */
+export function createOutlineDrawObjInMoc(mocObj, plot, mocCsys, storedSidePoints) {
+    initSidePoints(storedSidePoints);
+    const {allCells=[], displayOrder, hipsOrder} = mocObj;
+    if (!allCells.length) return undefined;
+    const healpixCache= getHealpixCornerTool();
+    const devPixScaleDeg= getDevPixScaleDeg(plot);
+
+    // each side on the outline as a line of points, joined to the others at its end vertices
+    const sidesAtVertex= new Map();
+    const addAtVertex= (k, line) => sidesAtVertex.has(k) ? sidesAtVertex.get(k).push(line) : sidesAtVertex.set(k, [line]);
+    const lines= findOutlineSides(allCells).map( ({order, npix, side}) => {
+        const level= Math.min(getMaxSideLevel(order, devPixScaleDeg) ?? DEF_SIDE_LEVEL, MAX_SIDE_LEVEL);
+        const [startCorner, endCorner]= SIDE_CORNERS[side];
+        const tiles= getSideTiles(npix, side, level);
+        const pts= tiles.map( (t, idx) => {
+            const {wpCorners}= getCornerForPix(order+level, t, mocCsys, healpixCache, null, false);
+            return idx<tiles.length-1 ? [wpCorners[startCorner]] : [wpCorners[startCorner], wpCorners[endCorner]];
+        }).flat();
+        const line= {pts, a: vertexKey(pts[0]), b: vertexKey(pts[pts.length-1]), used: false};
+        addAtVertex(line.a, line);
+        addAtVertex(line.b, line);
+        return line;
+    });
+
+    // connect the lines into closed loops
+    const outlineLoops= [];
+    for(const first of lines) {
+        if (first.used) continue;
+        const loop= [];
+        let line= first;
+        let from= first.a;
+        let lastPt;
+        while (line) {
+            line.used= true;
+            const forward= line.a===from;
+            const pts= forward ? line.pts : [...line.pts].reverse();
+            loop.push(...pts.slice(0, -1));   // the last point is the first point of the next line
+            lastPt= pts[pts.length-1];
+            from= forward ? line.b : line.a;
+            line= sidesAtVertex.get(from).find( (l) => !l.used);
+        }
+        if (from!==first.a) loop.push(lastPt);   // not closed, should not happen
+        outlineLoops.push(loop);
+    }
+
+    return {...DrawObj.makeDrawObj(), type: MOC_OBJ, style: Style.STANDARD, outlineLoops,
+        mocInfo: {outline: true, displayOrder, hipsOrder}};
+}
+
+
+/**
+ * The most levels of points to put between the corners of a tile, so the sides are drawn with segments shorter
+ * than MAX_SIDE_SEGMENT_PIX. A tile smaller than that on the screen gets 0, only its corners.
+ * @param {number} norder
+ * @param {number} devPixScaleDeg - degrees per screen pixel
+ * @return {number|undefined} undefined if the scale is not known
+ */
+function getMaxSideLevel(norder, devPixScaleDeg) {
+    if (!(devPixScaleDeg>0)) return undefined;
+    const tilePix= TILE_DEG_ORDER0 / 2**norder / devPixScaleDeg;
+    return tilePix < MAX_SIDE_SEGMENT_PIX ? 0 : Math.ceil(Math.log2(tilePix/MAX_SIDE_SEGMENT_PIX));
+}
 
 // create one drawObj for one tile
-function createOneDrawObjInMoc(nuniq, norder, npix, displayOrder, hipsOrder, mocCoordsys, regionOptions, isAllSky, isParentTile) {
-    const polyPts = getMocSidePointsNuniq(norder, npix, hipsOrder+6, mocCoordsys, isAllSky);
+function createOneDrawObjInMoc(nuniq, norder, npix, displayOrder, hipsOrder, mocCoordsys, regionOptions, isAllSky,
+                               isParentTile, devPixScaleDeg) {
+    const polyPts = getMocSidePointsNuniq(norder, npix, hipsOrder+6, mocCoordsys, isAllSky,
+        getMaxSideLevel(norder, devPixScaleDeg));
     if (!polyPts)  return null;
 
     const polyRegion = makeRegionPolygon(polyPts, regionOptions);
@@ -560,11 +758,14 @@ export function createDrawObjsInMoc(mocObj, plot, mocCsys, startIdx, endIdx, sto
         mocObj.drawObjAry = [];
     }
     const fov= getFoV(plot);
+    const devPixScaleDeg= getDevPixScaleDeg(plot);
+    // the fill color of the round-up (parent) tiles is the same for all tiles, compute it once
+    const parentFillColor= rateOpacity(color, style===Style.FILL ? PTILE_OPACITY_RATIO : OUTLINE_OPACITY_RATIO);
 
     const drawObjs = allCells.slice(startIdx, endIdx+1).reduce((prev, oneCell) => {
         const {norder, npix, nuniq, isParentTile} = oneCell;
         const drawObj = createOneDrawObjInMoc(nuniq, norder, npix, displayOrder, hipsOrder,  mocCsys,
-                                              regionOptions, mocGroup.isAllSky, isParentTile);
+                                              regionOptions, mocGroup.isAllSky, isParentTile, devPixScaleDeg);
 
         let drawObjAry;
         if (fov>70 && drawObj?.mocInfo.norder<4) {
@@ -576,10 +777,7 @@ export function createDrawObjsInMoc(mocObj, plot, mocCsys, startIdx, endIdx, sto
         if (drawObjAry) {
             drawObjAry.forEach( (dObj) => {
                 dObj.style = style;
-                if (isParentTile) {       // this fill color is specifically for the round-up tile
-                    const opacity= dObj.style===Style.FILL ? PTILE_OPACITY_RATIO : OUTLINE_OPACITY_RATIO;
-                    dObj.fillColor = rateOpacity(color, opacity);
-                }
+                if (isParentTile) dObj.fillColor = parentFillColor; // this fill color is specifically for the round-up tile
                 prev.push(dObj);
             });
         }
@@ -608,7 +806,7 @@ function confirmGoodObj(plot, inDrawObj, inMocObj, mocCsys, maxDepth=4) {
         
         return createOneDrawObjInMoc(getMocNuniq(proNorder,proNpix), proNorder, proNpix,
             displayOrder, mocInfo.hipsOrder,  mocCsys,
-            regionOptions, mocGroup.isAllSky, true);
+            regionOptions, mocGroup.isAllSky, true, getDevPixScaleDeg(plot));
 
     });
 
@@ -622,6 +820,20 @@ function confirmGoodObj(plot, inDrawObj, inMocObj, mocCsys, maxDepth=4) {
 }
 
 
+
+/**
+ * The children of a set of tiles, the npix of the next order. The corners are not known, they are computed when needed.
+ * @param {Object} tileSet - npix to corners
+ * @return {Object} npix of the next order to null
+ */
+function getChildTileSet(tileSet) {
+    const childSet= {};
+    Object.keys(tileSet).forEach( (npix) => {
+        const base= Number(npix) * 4;
+        for(let i= 0; i<4; i++) childSet[base+i]= null;
+    });
+    return childSet;
+}
 
 function getVisibleTilesAtOrderPerNpix(plot, order, mocCsys) {
     const {centerWp, fov} = getPointMaxSide(plot, plot.viewDim);

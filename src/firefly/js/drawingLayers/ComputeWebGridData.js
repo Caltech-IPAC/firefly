@@ -67,34 +67,26 @@
 import { makeWorldPt, makeImagePt,makeDevicePt} from '../visualize/Point.js';
 import ShapeDataObj from '../visualize/draw/ShapeDataObj.js';
 import CoordinateSys from '../visualize/CoordSys.js';
-import CoordUtil from '../visualize/CoordUtil.js';
-import {sprintf} from '../externalSource/sprintf';
 import { getDrawLayerParameters} from './WebGrid.js';
-import {Regrid} from '../util/Interp/Regrid.js';
+import {chooseLevels, formatLatLabel, formatLonLabel, getGridSteps} from './GridSpacing.js';
 import {getPointMaxSide} from  '../visualize/HiPSUtil.js';
 import {convertCelestial} from '../visualize/VisUtil.js';
-import {isHiPS, isHiPSAitoff} from '../visualize/WebPlot.js';
-import {getFoV} from '../visualize/PlotViewUtil.js';
+import {getDevPixScaleDeg, isHiPS, isHiPSAitoff} from '../visualize/WebPlot.js';
 
-const precision3Digit = '%.3f';
-const precision6Digit = '%.6f';
 const RANGE_THRESHOLD = 1.02;
-const minUserDistance= 0.25;   // user defined max dist. (deg)
-const maxUserDistance= 3.00;   // user defined min dist. (deg)
-var userDefinedDistance = false;
 const angleStepForHipsMap=4.0;
+const EDGE_STEP_PIX= 16; // spacing used when walking the edges of the view to find the visible range
+const TRACE_MARGIN= .05; // image grid lines are traced 5% past the visible range on each side
 /**
  * This method does the calculation for drawing data array
  * @param plot - primePlot object
  * @param cc - the CoordinateSys object
  * @param useLabels - use Labels
- * @param numOfGridLines
  * @return a DrawData object
  */
-var nearCenterLonValue;
-var middleLatValue=[];
+const LABEL_GAP_PIX= 3; // distance between a label and its line
 
-export function makeGridDrawData (plot,  cc, useLabels, numOfGridLines=11){
+export function makeGridDrawData (plot,  cc, useLabels){
 
 
     if (!plot || !cc) return;
@@ -107,13 +99,16 @@ export function makeGridDrawData (plot,  cc, useLabels, numOfGridLines=11){
 
 
     if (centerWpt && width > 0 && height >0) {
-        const bounds=  (isHiPS(plot) && isHiPSAitoff(plot) && getFoV(plot) > 200)  ?
+        // The image bounds remove the points on the back of a sphere. Aitoff has no back, and its image coordinates
+        // go past the HiPS data width and height, so do not use the bounds there. Lines are clipped to the view when drawn.
+        const bounds=  (isHiPS(plot) && isHiPSAitoff(plot))  ?
             undefined : new Rectangle(0, 0, width, height);
 
-        const {xLines, yLines, labels} = plot.plotType==='hips'?computeHipGridLines(cc, csys,screenWidth, numOfGridLines, labelFormat,plot,fov, centerWpt)
-        :computeImageGridLines(cc, csys, width,height,screenWidth, numOfGridLines, labelFormat,plot);
+        const {xLines, yLines, worldLines, labels, levels} = plot.plotType==='hips'
+            ? computeHipGridLines(cc, csys,screenWidth, labelFormat,plot, centerWpt)
+            : computeImageGridLines(cc, csys, width,height,screenWidth, labelFormat,plot, centerWpt);
 
-        return  drawLines(bounds, labels, xLines, yLines, aitoff, screenWidth, useLabels, cc, plot,csys, centerWpt,labelFormat);
+        return  drawLines(bounds, labels, xLines, yLines, worldLines, aitoff, screenWidth, useLabels, cc, plot,csys, centerWpt, levels);
     }
 }
 
@@ -125,9 +120,8 @@ export function makeGridDrawData (plot,  cc, useLabels, numOfGridLines=11){
  * @param cc
  * @returns {Array.<*>}
  */
-function getRangeFromFourSides(plot, csys,  cc){
+function getRangeFromFourSides(plot, csys,  cc, det=0.5){
     const {width, height} = plot.viewDim;
-    const det=0.5;
     //from bottom left to right (0,0) - (width, 0)
     var points1=[], points2=[], points3=[], points4=[],  x, y;
     var wLen, hLen;
@@ -178,93 +172,6 @@ function getForCorners(plot, csys,  cc) {
     ];
 
     return corners;
-}
-/**
- * This method calculates the four corners and for middle points in the view port. If none of them is null,
- * it means the image cover the whole view area.  Thus, those values can be used to determine the min/max ra/dec ranges
- *
- * @param plot
- * @param csys
- * @param cc
- * @param ranges
- * @returns {*}
- */
-function getViewPortInfo(plot, csys,  cc,ranges) {
-
-    const corners = getForCorners(plot, csys,  cc);
-    if( corners.indexOf(null)>-1)  return {corners:undefined, ranges};
-
-    const allPoints = corners.concat(getRangeFromFourSides(plot, csys,  cc));
-    var vals = [];
-    var viewBorder = [[1.e20, -1.e20], [1.e20, -1.e20]];
-    for (let i = 0; i < allPoints.length; i++) {
-        if (allPoints[i]) {
-            vals[0] = allPoints[i].getLon();
-            vals[1] =allPoints[i].getLat();
-            //assign the new lower and upper longitude if found
-            if (vals[0] < viewBorder[0][0]) viewBorder[0][0] = vals[0];
-            if (vals[0] > viewBorder[0][1]) viewBorder[0][1] = vals[0];
-
-            //assign the new lower and upper latitude if found
-            if (vals[1] < viewBorder[1][0]) viewBorder[1][0] = vals[1];
-            if (vals[1] > viewBorder[1][1]) viewBorder[1][1] = vals[1];
-        }
-    }
-
-
-    return {corners, viewBorder};
-}
-
-/**
- * When we use four corners and the points around four sides, we look for the minimal value at
- * as the lower range and the maximum value as a upper range.  However, if the prime median point
- * is seen, the borders need to be adjusted.  The smallest value is 0 that lies in the image.  The
- * lower border should be the maximum possible value along 0-lower border, this value will be less
- * than 180.  When the PM is on the left most or right most point, the whole range is 180.  Thus,
- * we use 180 as a number to determine the real border.  Similarly, we need to look for smallest possible
- * along 360-upper border.
- *
- * should be the real lower border, the upper border is always 360,
- * @param plot
- * @param csys
- * @param cc
- * @param centerWpt
- * @param viewBorder
- * @returns {Array.<number>}
- */
-function getRangeForTruePM(plot, csys,  cc, centerWpt, viewBorder){
-    const corners = getForCorners(plot, csys,  cc);
-    const allPoints = corners.concat(getRangeFromFourSides(plot, csys,  cc));
-    var lower=[], upper=[], lon;
-    var  lowerCount=0, upperCount=0;
-
-    for (var i=0; i<allPoints.length; i++){
-        lon=allPoints[i].x;
-        if (centerWpt.x<180) { // PM point on the left of the centerWpt
-          if (lon<180) {
-            lower[lowerCount] = lon;
-            lowerCount++;
-          }
-          else {
-            upper[upperCount]=lon;
-            upperCount++;
-          }
-
-        }
-        else {
-            if (lon>180){
-              upper[upperCount]=lon;
-              upperCount++;
-            }
-            else {
-              lower[lowerCount] = lon;
-              lowerCount++;
-            }
-        }
-
-    }
-
-    return  [ lower && lower.length>0? Math.max(...lower):viewBorder[0], upper && upper.length>0? Math.min(...upper):viewBorder[1]];
 }
 /**
  * Define a rectangle object
@@ -560,70 +467,108 @@ function getRange( csys, width, height, cc) {
 
 }
 
-function lookup(val, factor){
-
-    const conditions=[val < 1,val > 90,val > 60 ,val > 30,val > 23,val > 18,val > 6, val > 3];
-    const index = conditions.indexOf(true);
-    var values =[val, 30, 20, 10, 6, 5, 2, 1] ;
-    var retval = (index && index>=0)? values[index] :0.5;
-    if (factor >=4.0) {
-        retval = retval/2.0;
+/**
+ * Find the visible longitude and latitude ranges by walking the edges of the view.
+ * The longitudes are unwrapped around the center longitude, so a range that crosses 0 has a negative
+ * minimum (for example -10 to 10).  If a pole is visible the longitude range is the full circle.
+ * @param {WebPlot} plot
+ * @param {CoordinateSys} csys
+ * @param {CysConverter} cc
+ * @param {WorldPt} centerWpt - in csys
+ * @return {{lonMin:number, lonMax:number, latMin:number, latMax:number, poles:number, fullSky:boolean}}
+ *        fullSky is true when part of the view is off the sky (the whole sphere or ellipse is visible)
+ */
+function getVisibleRanges(plot, csys, cc, centerWpt) {
+    const poles= getPoles(cc, csys, true);
+    const corners= getForCorners(plot, csys, cc);
+    if (corners.includes(null)) return {lonMin:0, lonMax:360, latMin:-90, latMax:90, poles, fullSky:true};
+    const points= corners.concat(getRangeFromFourSides(plot, csys, cc, EDGE_STEP_PIX));
+    const cLon= centerWpt.x;
+    let lonMin= Infinity, lonMax= -Infinity, latMin= Infinity, latMax= -Infinity;
+    for(const wp of points) {
+        if (!wp) continue;
+        const d= ((wp.x - cLon) % 360 + 540) % 360 - 180;
+        if (d<lonMin) lonMin= d;
+        if (d>lonMax) lonMax= d;
+        if (wp.y<latMin) latMin= wp.y;
+        if (wp.y>latMax) latMax= wp.y;
     }
-    return retval;
-
-
-
-}
-
-function calculateDelta(min, max,factor){
-    var delta = (max-min)<0? max-min+360:max-min;
-    var  qDelta;
-    if (delta > 1) { // more than 1 degree
-        qDelta = lookup(delta,factor);
-    }
-    else if (60*delta > 1) {// more than one arc minute
-        qDelta = lookup(60*delta,factor)/60;
-    }
-    else if (3600*delta > 1) {// more than one arc second
-        qDelta= lookup(3600*delta,factor)/3600;
-    }
-    else{
-        qDelta= Math.log(3600*delta)/Math.log(10);
-        qDelta= Math.pow(10,Math.floor(qDelta));
-    }
-    if (userDefinedDistance && !(minUserDistance < qDelta && qDelta < maxUserDistance)){
-        var minTry= Math.abs(minUserDistance-qDelta);
-        var maxTry= Math.abs(maxUserDistance-qDelta);
-        qDelta= (minTry<maxTry) ? minUserDistance :
-            maxUserDistance;
-    }
-
-    return qDelta;
-
+    if (poles & 1) latMax= 90;
+    if (poles & 2) latMin= -90;
+    if (poles) return {lonMin:0, lonMax:360, latMin, latMax, poles, fullSky:false};
+    return {lonMin:cLon+lonMin, lonMax:cLon+lonMax, latMin, latMax, poles, fullSky:false};
 }
 
 /**
- * When the fov is small such as 1 degree, the numerical value shows up to 6 digit precision.
- * Otherwise, it only shows up to 3 digit.
- * @param {Array.<Array.<number>>} levels
- * @param {CoordinateSys} csys
- * @param {String} labelFormat  pass 'hms' for sexigesimal
- * @param fov
- * @returns {Array}
+ * Convert the range from getRange (image) to the same form as getVisibleRanges
  */
-function getLabels(levels,csys, labelFormat, fov=180) {
+function imageRangeToVisible(range, poles) {
+    const [[lMin,lMax],[latMin,latMax]]= range;
+    const span= lMax>=lMin ? lMax-lMin : lMax-lMin+360;
+    if (span>=359) return {lonMin:0, lonMax:360, latMin, latMax, poles, fullSky:false};
+    const lonMin= lMax>=lMin ? lMin : lMin-360;
+    return {lonMin, lonMax:lonMin+span, latMin, latMax, poles, fullSky:false};
+}
 
-    const labels = [];
-    const isHms= labelFormat === 'hms' && (csys===CoordinateSys.EQ_J2000 || csys===CoordinateSys.EQ_B1950);
-
-    for (let i=0; i < 2; i++){
-        const toHms= i===0 ? CoordUtil.convertLonToString : CoordUtil.convertLatToString;
-        for (let j=0; j < levels[i].length; j++) {
-            const value= levels[i][j];
-            labels.push(isHms ? toHms(value, csys) : ( fov && fov>1?sprintf(precision3Digit,value):sprintf(precision6Digit,value)) );
-        }
+/**
+ * Intersect the visible range with the image range so the line count is based on the part of the image that is seen
+ */
+function intersectRanges(vis, img) {
+    if (vis.fullSky) return img;
+    const latMin= Math.max(vis.latMin, img.latMin);
+    const latMax= Math.min(vis.latMax, img.latMax);
+    let lonMin, lonMax;
+    const visFull= vis.lonMax-vis.lonMin>=359;
+    const imgFull= img.lonMax-img.lonMin>=359;
+    if (imgFull) {
+        [lonMin,lonMax]= [vis.lonMin, vis.lonMax];
     }
-    return labels;
+    else if (visFull) {
+        [lonMin,lonMax]= [img.lonMin, img.lonMax];
+    }
+    else {
+        const visMid= (vis.lonMin+vis.lonMax)/2;
+        const shift= Math.round((visMid - (img.lonMin+img.lonMax)/2)/360)*360;
+        lonMin= Math.max(vis.lonMin, img.lonMin+shift);
+        lonMax= Math.min(vis.lonMax, img.lonMax+shift);
+    }
+    if (lonMin>=lonMax || latMin>=latMax) return img;
+    return {lonMin, lonMax, latMin, latMax, poles:vis.poles, fullSky:false};
+}
+
+/**
+ * The latitude used to scale the longitude step. Lines of longitude get closer together away from the equator,
+ * so the step is chosen for the visible latitude closest to the pole, or the latitude farthest from the pole
+ * when the pole is visible.
+ */
+function getRefLat(r, centerWpt) {
+    if (r.fullSky || r.poles===3) return 0;
+    if (r.poles===1) return r.latMin;
+    if (r.poles===2) return r.latMax;
+    return Math.min(Math.max(centerWpt.y, r.latMin), r.latMax);
+}
+
+/**
+ * Make grid levels that fall on round values (like an atlas) with a spacing based on the zoom level.
+ * @param {WebPlot} plot
+ * @param {CoordinateSys} csys
+ * @param {String} labelFormat - 'hms' or 'dcm'
+ * @param {{lonMin:number, lonMax:number, latMin:number, latMax:number}} r - ranges to put lines in
+ * @param {WorldPt} centerWpt
+ * @return {{levels:Array.<Array.<number>>, labels:Array.<String>}} levels[0] is longitude, levels[1] is latitude,
+ *         labels has the longitude labels followed by the latitude labels
+ */
+function makeGridLevels(plot, csys, labelFormat, r, centerWpt) {
+    const sexagesimal= labelFormat==='hms' && (csys===CoordinateSys.EQ_J2000 || csys===CoordinateSys.EQ_B1950);
+    const degPerPix= getDevPixScaleDeg(plot) || 1;
+    const {lonStep, latStep}= getGridSteps({degPerPix, viewDim:plot.viewDim, refLat:getRefLat(r,centerWpt), sexagesimal});
+    const lon= chooseLevels({min:r.lonMin, max:r.lonMax, step:lonStep, isLon:true, sexagesimal});
+    const lat= chooseLevels({min:r.latMin, max:r.latMax, step:latStep, isLon:false, sexagesimal});
+    const labels= [
+        ...lon.levels.map( (v) => formatLonLabel(v, lon.step, sexagesimal)),
+        ...lat.levels.map( (v) => formatLatLabel(v, lat.step, sexagesimal)),
+    ];
+    return {levels:[lon.levels, lat.levels], labels};
 }
 
 function findLine(cc,csys, direction, value, range, screenWidth, type='image'){
@@ -756,6 +701,8 @@ function findPoints(cc,csys, intervals, x0, y0,dx, dy,  opoints){
         for (let i=0; i <= intervals; i += 2) {
             xpoints[0][i] = opoints[0][Math.trunc(i/2)];
             xpoints[1][i] = opoints[1][Math.trunc(i/2)];
+            lon[i] = opoints.lon[Math.trunc(i/2)];
+            lat[i] = opoints.lat[Math.trunc(i/2)];
         }
     }
     else {
@@ -782,6 +729,8 @@ function findPoints(cc,csys, intervals, x0, y0,dx, dy,  opoints){
         xpoints[1][i] = xy.y;
 
     }
+    xpoints.lon= lon; // the world point of each image point, used to find where a line wraps
+    xpoints.lat= lat;
     return xpoints;
 }
 
@@ -810,7 +759,22 @@ function isInBounds(bounds, x,y, i) {
 }
 
 
-function drawLabeledPolyLine (drawData, bounds,  label, labelPoint, slopAngle, isLonLine, x, y, aitoff,screenWidth, useLabels,cc,plot){
+/**
+ * Test if the segment from point i to i+1 of a traced line crosses the edge of a wrapping projection (Aitoff).
+ * The test uses the world points the line was traced from: the segment wraps when its length on the screen is
+ * much longer than its length on the sky.
+ * @param {CysConverter} cc
+ * @param {CoordinateSys} csys
+ * @param {{lon:Array.<number>,lat:Array.<number>}} line
+ * @param {number} i
+ * @return {boolean}
+ */
+function segmentWraps(cc, csys, line, i) {
+    if (!line?.lon) return false;
+    return cc.coordsWrap(makeWorldPt(line.lon[i], line.lat[i], csys), makeWorldPt(line.lon[i+1], line.lat[i+1], csys));
+}
+
+function drawLabeledPolyLine (drawData, bounds,  label, labelPoint, slopAngle, isLonLine, x, y, worldLine, aitoff,screenWidth, useLabels,cc,plot,csys){
 
 
 
@@ -820,15 +784,16 @@ function drawLabeledPolyLine (drawData, bounds,  label, labelPoint, slopAngle, i
 
     let pointCount=0;
     const plotType = plot.plotType;
+    const hipsAitoff= isHiPSAitoff(plot);
     for (let i=0; i<x.length-1; i+=1) {
         //check the x[i] and y[i] are inside the image screen
         ipt0= makeImagePt(x[i],y[i]);
         ipt1= makeImagePt(x[i+1], y[i+1]);
         let inbounds;
 
-        if (isHiPSAitoff(plot)) {
+        if (hipsAitoff) {
             inbounds= bounds ? isInBounds(bounds,x,y,i) : true;
-            inbounds= inbounds && !cc.coordsWrap(ipt0,ipt1,1);
+            inbounds= inbounds && !segmentWraps(cc, csys, worldLine, i);
         }
         else {
             inbounds= bounds && isInBounds(bounds,x,y,i);
@@ -840,7 +805,9 @@ function drawLabeledPolyLine (drawData, bounds,  label, labelPoint, slopAngle, i
             if ( plotType==='hips' ||
                  plotType==='image' && (!aitoff  ||  ((Math.abs(ipt1.x-ipt0.x)<screenWidth /8 ) && (aitoff))) ) {
 
-                 drawData.push(ShapeDataObj.makeLine(ipt0, ipt1));
+                 const line= ShapeDataObj.makeLine(ipt0, ipt1);
+                 if (hipsAitoff) line.drawEvenIfWrapping= true; // wrapping segments were already removed, skip the test when drawing
+                 drawData.push(line);
                  pointCount++;
             }
         } //if
@@ -848,596 +815,194 @@ function drawLabeledPolyLine (drawData, bounds,  label, labelPoint, slopAngle, i
 
     // add label location, text, and angle
     if (useLabels  &&  (plotType==='image' &&  pointCount>2  || plotType==='hips' &&  pointCount>1)  ){
-       drawData.push(ShapeDataObj.makeText(labelPoint, label, slopAngle+'deg', isLonLine ));
+       const textObj= ShapeDataObj.makeText(labelPoint, label, slopAngle+'deg', isLonLine );
+       // centered on the label point, on the top side of the text (left of a vertical line, above a horizontal line)
+       textObj.textAlign= 'center';
+       textObj.textBaseline= 'alphabetic';
+       textObj.textGap= LABEL_GAP_PIX;
+       textObj.isDeviceAngle= true; // the angle is already the final on-screen angle, see getLabelPositionAndAngle
+       drawData.push(textObj);
     }
 }
-function getHiPsLabelPositionAndAngle(xLines, yLines, labels, cc, csys, centerWpt, labelFormat){
-
-    const  lineCount = labels.length;
-    let isLonLine, lon, lat, slope,slopAngle;
-    let  scpt0,scpt1;
-
-    let lonLinePos=[];
-    let lonLineAngles=[];
-    let latLinePos=[];
-    let latLineAngles=[];
-
-    const isHms = labelFormat === 'hms' && (csys === CoordinateSys.EQ_J2000 || csys === CoordinateSys.EQ_B1950);
-
-    for (let i=0; i<lineCount; i++) {
-        isLonLine = i < lineCount / 2 ? true : false;
-        if (isLonLine){
-                lon = isHms ? CoordUtil.convertStringToLon(labels[i], csys) : parseFloat(labels[i]);
-                lat = middleLatValue[0];
-                scpt0 = cc.getScreenCoords(makeWorldPt(lon, lat, csys));
-                scpt1 = cc.getScreenCoords(makeWorldPt(lon, middleLatValue[1], csys));
-                if (scpt0 && scpt1) {
-                    slope = (scpt1.y - scpt0.y) / (scpt1.x - scpt0.x);
-                    slopAngle = Math.atan(slope) * 180 / Math.PI;
-                }
-
-                lonLineAngles.push(slopAngle);
-                lonLinePos.push(scpt0);
-
-        }
-        else {
-
-            lat = isHms ? CoordUtil.convertStringToLat(labels[i], csys) : parseFloat(labels[i]);
-            lon = centerWpt.x;
-
-            scpt0 = cc.getScreenCoords(makeWorldPt(lon, lat, csys));
-            scpt1 = cc.getScreenCoords(makeWorldPt(nearCenterLonValue, lat, csys));
-            if (scpt0 && scpt1) {
-                const slope = (scpt1.y - scpt0.y) / (scpt1.x - scpt0.x);
-                slopAngle = Math.atan(slope) * 180 / Math.PI;
-            }
-            latLinePos.push(scpt0);
-            latLineAngles.push(slopAngle);
-        }
-
-    }
-
-    // checkAndUpdateLabelAngles(lonLineAngles);
-    // checkAndUpdateLabelAngles(latLineAngles);
-
-    return {lonLinePos, lonLineAngles, latLinePos, latLineAngles};
-}
-
-/*
- Use two workspace points to find the slop of the line, the angle = arctan(slope) are in the range [-90, 90].
- For all lon(or lat) lines, the slope may be positive or negative.  The text label is placed above the grid lines
- if the angle is positive and under the line if the angle is negative. In such case, if some lon lines have positive
- angle and some has negative angle, the negative angle is changed to 180+angle which is postive.  Thus, the label text
- are all placed in the same manner.
-
- check to see if all angles to make sure they are all the same positive or negative.
- If any of them are not the same sign as the other, some of the labels are above the line and some are under the line
- because the native angle.  Since  arctan(a) lies [-90, 90] and the tag(a)=tag(a+n*PI), if a <0, use 180+a
+/**
+ * Make an angle in degrees readable: text along a line within 30 degrees of vertical reads from bottom to top,
+ * otherwise from left to right. With this the top of the text is to the left of a vertical line and above
+ * a horizontal line, and text is never turned more than 30 degrees past upright.
+ * @param {number} angle - in degrees, any range
+ * @return {number} angle in the range (-120, 60]
  */
-function checkAndUpdateLabelAngles(angleArr){
-    var negatives = angleArr.filter((e) => e < 0);
-    if (negatives.length != 0 && negatives.length != angleArr.length) {
-        for (let i = 0; i < angleArr.length; i++) {
-            if (angleArr[i] < 0) {
-                angleArr[i] += 180;
-            }
-        }
-    }
+function readableAngle(angle) {
+    let a= ((angle % 360) + 540) % 360 - 180; // -180 to 180
+    if (a>90) a-= 180;
+    else if (a<=-90) a+= 180;  // now -90 to 90
+    if (a>60) a-= 180; // close to vertical: read bottom to top
+    return a;
 }
-function getImageLabelPositionAndAngle(xLines,yLines,cc){
-    const  lineCount = xLines.length;
-    var ipt0, ipt1, wpt0, wpt1;
-    var slopAngle;
-    let isLonLine=false;
-    let lonLineAngles=[];
-    let latLineAngles=[];
-    let lonLinePos=[];
-    let latLinePos=[];
-    let midLinePos;
-
-    for (let i=0; i<lineCount; i++) {
-         isLonLine = i < lineCount / 2 ? true : false;
-         midLinePos=Math.ceil(xLines[i].length / 2) - 1;
-
-         ipt0 = makeImagePt(xLines[i][midLinePos], yLines[i][midLinePos]);
-         ipt1 = makeImagePt(xLines[i][midLinePos + 1], yLines[i][midLinePos + 1]);
-         wpt0 = cc.getScreenCoords(ipt0);
-         wpt1 = cc.getScreenCoords(ipt1);
-
-         const slope = (wpt1.y - wpt0.y) / (wpt1.x - wpt0.x);
-         slopAngle = Math.atan(slope) * 180 / Math.PI; //Math.atan(slope) return [-pi/2, pi/2]
-         if (isLonLine){
-             lonLineAngles.push(slopAngle);
-             lonLinePos.push(wpt0);
-         }
-         else {
-             latLineAngles.push(slopAngle);
-             latLinePos.push(wpt0);
-         }
-
-     }
-
-    checkAndUpdateLabelAngles(lonLineAngles);
-    checkAndUpdateLabelAngles(latLineAngles);
-    return {lonLinePos, lonLineAngles, latLinePos, latLineAngles};
-}
-
-function drawLines(bounds,  labels, xLines,yLines, aitoff,screenWidth, useLabels,cc, plot, csys=null, centerWpt=null,labelFormat=null) {
-    // Draw the lines previously computed.
-    //get the locations where to put the labels
-    let drawData=[];
-
-    const  lineCount = xLines.length;
-    // For image grid, we regrid the levels so that the line count is always the same for lon and lat (each have 11 lines)
-    //For HiPs image, the total lines (lon and lat) is not fixed.  When the image is not in the full range, we add lines dynamically.
-    //But the lon and lat lines are always have the same count.
-    const lonLineCount = lineCount/2;
-    let isLonLine=false, labelPosition, labelAngle;
-
-   const {lonLinePos, lonLineAngles, latLinePos, latLineAngles}=isHiPS(plot) ?
-        getHiPsLabelPositionAndAngle(xLines,yLines,labels, cc, csys, centerWpt, labelFormat)
-       :getImageLabelPositionAndAngle(xLines,yLines,cc);
-    for (let i=0; i<lineCount; i++) {
-            isLonLine = i<lonLineCount?true:false;
-            if (isLonLine){
-                labelPosition=lonLinePos[i];
-                labelAngle=lonLineAngles[i];
-               // console.log( 'label='+labels[i] + ' labelPosition='+ labelPosition + 'labelAngle= '+labelAngle);
-            }
-            else {
-                labelPosition=latLinePos[i-lonLineCount];
-                labelAngle=latLineAngles[i-lonLineCount];
-
-            }
-            drawLabeledPolyLine(drawData, bounds, labels[i],labelPosition, labelAngle,isLonLine,
-            xLines[i], yLines[i], aitoff,screenWidth, useLabels,cc, plot);
-
-    }
-    return drawData;
-
-}
-
-
-function computeImageGridLines(cc, csys, width,height, screenWidth, numOfGridLines, labelFormat, plot) {
-
-   const range = getRange(csys, width, height, cc);
-
-    const factor = plot.zoomFactor<1?1:plot.zoomFactor;
-
-    //get levels for the whole longitude and latitude range
-    var levels = getLevels(range, factor, numOfGridLines);
-
-
-    /* This is where we do all the work. */
-    /* range and levels have a first dimension indicating x or y
-     * and a second dimension for the different values (2 for range)
-     * and a possibly variable number for levels.
-     */
-    const labels = getLabels(levels, csys, labelFormat);
-
-    var xLines = [];
-    var yLines = [];
-    var offset = 0;
-    var points=[];
-    for (let i=0; i<2; i++) {
-        for (let j=0; j<levels[i].length; j++) {
-            points= findLine(cc, csys, i, levels[i][j],range, screenWidth, plot);
-            xLines[offset] = points[0];
-            yLines[offset] = points[1];
-            offset += 1;
-
-        }
-    }
-    return {xLines, yLines, labels};
-}
-
-function isEven(value){
-    if (value%2 === 0){
-        return true;
-    }
-    else{
-        return false;
-    }
-
-}
-
-function getLonLevels(viewRange, centerWpt,  cc,csys,poles, isPrimeMeridianVisible, maxLines, plot) {
-    var levels = [], range = [];
-
-    //make odd number of lines so that the center line has symmetric lines count at each side
-    const numLines = isEven(maxLines) ? maxLines + 1 : maxLines;
-
-    var lon, det;
-    if (poles>0){
-        det = 360 / (numLines-1);
-        for (var i=0; i<numLines; i++){
-            levels[i]=i*det;
-        }
-        range = [0, 360];
-        return {levels, range};
-    }
-    else  if (poles===0 && isPrimeMeridianVisible){
-        /*
-         When any point in primer meridian circle is visible, there will be a discontinuity in the longitude, that is
-         the(0, 360) point is visible.  This point can be anywhere in the image.  Thus the range will be two part,
-         one is from 0 increasing to the viewDim border at the left side, the other will be from 360 decreasing to
-         the viewDim border at the right side (here I suppose the north pole is up.  If the south pole is up, it is similar.
-
-
-         The upper range found by four corners is not the correct upper range in this case.   The upper range
-         is 360.  We need to find the border value along the right hand side from 360.  Thus, we will have grid lines
-         along 0-lower range and 360- border.  To find the border, we can start from 360, decrease a det until the point
-         is not in the image, or start from the upper range and decrease a det until the the point
-         is not in the image.  However, doing this way, it requires more calculation since all latitude values have to
-         be evaluated because the point (0, 36) can be at any latitude position.
-
-         Similar the lower range is not the correct lower range, the real lower range is 0.  So we need to iterate to find the
-         real.
-        *
-        */
-         //find the new range
-        const lonRange = getRangeForTruePM(plot, csys,  cc, centerWpt, viewRange);
-
-        //calculate det that will be the interval between lines
-        det = (lonRange[0]+ 360-lonRange[1])/ (numLines-1);
-        var count=0, len;
-        lon=centerWpt.x;
-        if (centerWpt.x<180){
-            //center on the left of PM ---------C----PM------
-            //center toward on the lower border, no PM in between
-           while (lon<lonRange[0]){
-                levels[count]=lon;
-                count++;
-                lon=centerWpt.x+count*det;
-            };
-
-
-            //center toward upper border, there is PM(0, 360)  in between
-            //lon will be from centerWpt.x - 0, and 360 - longRange[1]
-            count=0;//reset count
-            len=levels.length;
-            lon=centerWpt.x-det;
-
-            while ( lon < centerWpt.x || lon>lonRange[1])  {
-                levels[len+count]=lon;
-                count++;
-                lon=centerWpt.x-count*det;
-                lon=lon<0?360+lon:lon;
-
-            };
-        }
-        else {//center on the right of PM
-              //------PM---center--------
-            lon=centerWpt.x;
-            //center toward upper border, no PM in between
-            while (lon>lonRange[1] ){
-                levels[count]=lon;
-                count++;
-                lon=centerWpt.x-count*det;
-            };
-
-            //go toward lower border, there is PM point in between
-            //lon will be centerWpt.x-360, 0-lonRange[0]
-            count=0;//reset count
-            len=levels.length;
-            lon=centerWpt.x+det;
-            while ( lon>centerWpt.x || lon<lonRange[0]){
-                levels[len+count]=lon;
-                count++;
-                lon=centerWpt.x+count*det;
-                lon = lon>360? lon-360:lon;
-
-            };
-        }
-
-
-        range = [0, 360];
-        return {levels, range};
-
-    }
-    //Is a regular rectangle range
-    else {
-        det = (viewRange[1] - viewRange[0]) / (numLines-1);
-        for (let i = 0; i <numLines; i++) {
-            levels[i] = viewRange[0] + i * det;
-        }
-
-        range = viewRange;
-        return {levels, range};
-    }
-
-}
-
-function getLatLevels(viewRange, poles,  maxLines){
-    var levels =[];
-    var numLines = isEven(maxLines)?maxLines+1:maxLines;
-
-    let range=viewRange;
-    if (poles!==0){
-        switch (poles){
-            case 1:
-                range[1] = 90;
-
-                break;
-            case 2:
-                range[0] = -90;
-                break;
-            case 3:
-                range=[-90,90];
-                break;
-        }
-
-    }
-
-    const det = (range[1] - range[0]) / (numLines - 1);
-    for (let i = 0; i < numLines; i++) {
-        levels[i] = range[0] + i * det;
-    }
-
-    return{levels, range};
-
-}
-
-function getLevelsAndRangeForHips(csys,  cc, viewBorder, centerWp, maxLines,plot) {
-
-
-    const {poles, isPrimeMeridianVisible} = getViewableAreaInfo(cc, csys, viewBorder,centerWp);
-
-    const {levels:lonLevels, range:lonRange}= getLonLevels(viewBorder[0],  centerWp, cc,csys,poles, isPrimeMeridianVisible, maxLines,plot);
-    const {levels:latLevels, range:latRange}=getLatLevels(viewBorder[1], poles, maxLines);
-
-    const levels = [lonLevels, latLevels];
-    const range=[lonRange, latRange];
-
-    return {levels, range};
-
-}
-
-function computeHipGridLines(cc, csys,  screenWidth, nGridLines, labelFormat, plot, fov, centerWp) {
-
-    const fullRange = [[0, 360], [-90, 90]];
-
-    const factor = plot.zoomFactor<1?1:plot.zoomFactor;
-    var numOfGridLines=2*nGridLines;
-
-    /*get the view border, NOTE, the border does not mean the maximum and minimum of the range. If there the
-     Prime meridian is in the image, the minimum of border is the value in the range from 0-minBorder, and the
-     maximum border is the range [maximum border - 360]
-   */
-
-    const  {corners, viewBorder} = getViewPortInfo(plot, csys,  cc, fullRange);
-
-    var levels, range;
-
-    if ( corners && corners.indexOf(null)===-1) {
-        numOfGridLines=nGridLines;
-        const {levels:l, range:r} = getLevelsAndRangeForHips( csys,  cc,viewBorder, centerWp,numOfGridLines,plot);
-        levels=l;
-        range=r;
-    }
-    else {
-        levels = getLevels(fullRange, factor, numOfGridLines);
-        range = fullRange;
-
-    }
-
-    //find the appropriate latitude to put the labels
-    const zeroLatIdx = levels[1].indexOf(0);
-    const midIdx = parseInt(zeroLatIdx / 2);
-
-    /**
-     * This block is taking care of the sphere case.  If the sphere is visible, it has three condition,
-     * 1. north pole [0, 90] is facing users [a,..0, 10, 20, ...90]
-     * 2. south pole [0, -90] is facing users [-90, ..., 0, .... a]
-     * 3. no pole is visible
-     *
-     * In order the labels are visible, we don't use the middle line.  Instead we zero index as a measure.
-     * If the north pole is facing to us, we use the line no = zeroLatIdx + half/positve_lat_length;
-     * If the south pole is facing us, half of the zeroLatIndex.
-     */
-    //When the [0, -90] is facing user, we want to make sure the labels are visible.
-    if (zeroLatIdx!=-1  && cc.pointInView(makeWorldPt(0, -90, csys)) && !cc.pointInView(makeWorldPt(0, 90, csys))) {
-
-         middleLatValue[0] = levels[1][midIdx ];
-         middleLatValue[1] = levels[1][midIdx  + 1];
-
-     }   //When the [0, 90] is facing user, we want to make sure the labels are visible.
-     else if (zeroLatIdx!=-1  && cc.pointInView(makeWorldPt(0, 90, csys)) &&  !cc.pointInView(makeWorldPt(0, -90, csys))) {
-         middleLatValue[0] = levels[1][zeroLatIdx + midIdx];
-         middleLatValue[1] = levels[1][zeroLatIdx + midIdx + 1];
-
-
-     }
-    else { //all other cases are falling in here
-            middleLatValue[0] = levels[1][parseInt(levels[1].length / 2)];
-            middleLatValue[1] = levels[1][parseInt(levels[1].length / 2) + 1];
-
-    }
-
-
-    var dist=10000, d;
-    let i;
-    for (i=0; i<levels[0].length; i++){
-        if (!levels[0][i] || levels[0][i].toFixed(4)===centerWp.x.toFixed(4)) continue;
-        d = Math.abs(levels[0][i]-centerWp.x);
-        if (d<dist){
-            dist=d;
-            nearCenterLonValue=levels[0][i];
-        }
-
-    }
-    /* This is where we do all the work. */
-    /* range and levels have a first dimension indicating x or y
-     * and a second dimension for the different values (2 for range)
-     * and a possibly variable number for levels.
-     */
-    const labels = getLabels(levels, csys, labelFormat, fov);
-
-    var xLines = [];
-    var yLines = [];
-    var offset = 0;
-    var points=[];
-    for (i=0; i<2; i++) {
-        for (let j=0; j<levels[i].length; j++) {
-            points= findLine(cc, csys, i, levels[i][j], range, screenWidth, plot.plotType);
-            xLines[offset] = points[0];
-            yLines[offset] = points[1];
-            offset += 1;
-
-        }
-    }
-    return {xLines, yLines, labels};
-}
-
-
-function isSorted(arr){
-    var sorted = true;
-
-    for (let i = 0; i < arr.length - 1; i++) {
-        if (arr[i] > arr[i+1]) {
-            sorted = false;
-            break;
-        }
-    }
-    return sorted;
-}
-function getPoles(cc, csys){
-    let poles=0,  lon, lat; //north pole: poles=1; south pole: poles = 2; both poles:poles=3
-
-    //check if north pole is visible
-    lon=0;
-    lat=90;
-    if (cc.pointInView(makeWorldPt(lon, lat, csys))){
-        poles +=1;
-    }
-
-    lat=-90;
-    if (cc.pointInView(makeWorldPt(lon, lat, csys))){
-        poles +=2;
-    }
-    return poles;
-}
-function getViewableAreaInfo(cc, csys, viewBorder, centerWp){
-
-    let isPrimeMeridianVisible=false,  lat;
-    const poles=getPoles(cc, csys); //north pole: poles=1; south pole: poles = 2; both poles:poles=3
-
-
-    const arr = [viewBorder[0][0], centerWp.x, viewBorder[0][1]];
-    if (isSorted(arr)) {
-        const det=(viewBorder[1][1]-viewBorder[1][0])/100;
-        for (var i = 0; i <= 100; i++) {
-            lat = viewBorder[1][0] + i * det;
-            if (cc.pointInView(makeWorldPt(0, lat, csys))) {
-                isPrimeMeridianVisible = true;
-                break;
-
-            }
-        }
-    }
-    else {
-        isPrimeMeridianVisible=true;
-    }
-
-
-    return {poles, isPrimeMeridianVisible};
-}
-
 
 /**
- *
- * @param ranges
- * @param factor
- * @param maxLines
- * @returns {Array}
+ * Find the value halfway between the two levels on each side of the center
+ * @param {Array.<number>} levels
+ * @param {number} center
+ * @param {boolean} isLon - longitudes wrap at 360
+ * @return {number|undefined} undefined if there is not a level on both sides
  */
-function getLevels(ranges,factor, maxLines){
-
-    var levels=[];
-    var  min, max, delta;
-    for (let i=0; i<ranges.length; i++){
-        /* Expect max and min for each dimension */
-        if (ranges[i].length!==2){
-            levels[i]=[];
-        }
-        else {
-            min = ranges[i][0];
-            max =ranges[i][1];
-            if (min===max){
-                levels[i]=[];
-            }
-            else if ( Math.abs(min - (-90.0))  < 0.1 && Math.abs(max - 90.0) <0.1){ //include both poles
-                levels[i]= [-75.,-60., -45., -30., -15., 0., 15., 30.,  45., 60.,  75.];
-            }
-            else {
-                /* LZ DM-10491: introduced this simple algorithm to calculate the intervals.  The previous one
-                commented below caused line missing. For example, 45,0 wise, 45, 90 wise etc.
-
-                The algorithm previous used (commented ) missed one line. I don't understand the purpose of
-                 the algorithm.  The levels can be simply defined as the loop below
-                 */
-                levels[i] = [];
-
-                delta =calculateDelta (min, max,factor);
-
-
-                var count = Math.ceil ( (max -min)/delta);
-                if (count<=2){
-                    delta=delta/2.0;
-                    count=2*count;
-                }
-                for (let j=0; j<count; j++){
-                    levels[i][j] = j*delta + min;
-                  if (!i && levels[i][j] > 360){
-                    levels[i][j] -= 360;
-                  }
-                  else if (!i && levels[i][j] < 0){
-                    levels[i][j] += 360;
-                  }
-
-                }
-
-
-                /* We've now got the increment between levels.
-                 * Now find all the levels themselves.
-                 */
-
-                //LZ comment out the original algorithm to calculate the intervals
-                /* min=(max<min)?min-360:min;
-                 val = min<0? min-min%delta : min + delta-min%delta;
-                 count=0;
-                 while (val + count*delta <= max){
-                     count++;
-                 }
-                 if (count<=2){
-                     delta=delta/2.0;
-                     count=2*count;
-                 }
-                 levels[i] = [];
-                 for (let j=0; j<count; j++){
-                     levels[i][j] = j*delta + val;
-                     if (!i && levels[i][j] > 360){
-                         levels[i][j] -= 360;
-                     }
-                     else if (!i && levels[i][j] < 0){
-                         levels[i][j] += 360;
-                     }
-
-                 }*/
-            }
-        }
-
+function midCellValue(levels, center, isLon) {
+    let below= -Infinity, above= Infinity;
+    for(const v of levels) {
+        const d= isLon ? ((v - center) % 360 + 540) % 360 - 180 : v-center;
+        if (d<=0 && d>below) below= d;
+        if (d>0 && d<above) above= d;
     }
-
-    return levels.map( (row)=>{
-        if (row.length<maxLines  || row.length>maxLines){
-            return Regrid(row,  maxLines, true);
-        }
-        else {
-            return row;
-        }
-
-     });
-
+    if (!isFinite(below) || !isFinite(above)) return undefined;
+    return center + (below+above)/2;
 }
 
+/**
+ * Find the value halfway between the two latitude levels closest to the center. Used when the center is beyond
+ * the last level, for example when a pole is near the center of the view.
+ * @param {Array.<number>} levels
+ * @param {number} center
+ * @return {number|undefined}
+ */
+function midNearestPair(levels, center) {
+    if (!levels.length) return undefined;
+    const sorted= [...levels].sort( (a,b) => Math.abs(a-center) - Math.abs(b-center));
+    if (sorted.length===1) {
+        const v= sorted[0];
+        const halfToPole= ((v>=0 ? 90 : -90) - v)/2;
+        return center>v===(v>=0) ? v+halfToPole : v-halfToPole;
+    }
+    return (sorted[0]+sorted[1])/2;
+}
+
+/**
+ * Compute where to put the labels and the angle of each label.
+ * The longitude labels are put halfway between the two latitude lines near the center of the view and the
+ * latitude labels halfway between the two longitude lines near the center, so the labels do not sit on a crossing.
+ * @param {Array.<Array.<number>>} levels - levels[0] longitude, levels[1] latitude
+ * @param {CysConverter} cc
+ * @param {CoordinateSys} csys
+ * @param {WorldPt} centerWpt
+ * @return {{lonLinePos: Array, lonLineAngles: Array, latLinePos: Array, latLineAngles: Array}}
+ */
+function getLabelPositionAndAngle(levels, cc, csys, centerWpt) {
+    const [lonLevels, latLevels]= levels;
+    const latStep= latLevels.length>1 ? Math.abs(latLevels[1]-latLevels[0]) : 1;
+    const lonStep= lonLevels.length>1 ? Math.abs(((lonLevels[1]-lonLevels[0]) % 360 + 540) % 360 - 180) || 1 : 1;
+    // when a pole is near the center there is no latitude line between the center and the pole, then use the two
+    // latitude lines closest to the center, so the longitude labels are spread out on a ring around the pole
+    const labelLat= midCellValue(latLevels, centerWpt.y, false) ?? midNearestPair(latLevels, centerWpt.y) ?? centerWpt.y;
+    const labelLon= midCellValue(lonLevels, centerWpt.x, true) ?? centerWpt.x;
+    const dLat= latStep/20;
+    const dLon= lonStep/20;
+
+    // the angle is measured in device coordinates, which include the rotation and flip of the plot view, so the
+    // readable angle rule is applied to the angle the label will have on the screen
+    const angleOf= (wp0, wp1) => {
+        const p0= cc.getDeviceCoords(wp0);
+        const p1= cc.getDeviceCoords(wp1);
+        if (!p0 || !p1) return 0;
+        return readableAngle(Math.atan2(p1.y-p0.y, p1.x-p0.x)*180/Math.PI);
+    };
+
+    const lonLinePos= [], lonLineAngles= [], latLinePos= [], latLineAngles= [];
+    for(const lon of lonLevels) {
+        const lat= Math.max(-89.9, Math.min(89.9, labelLat));
+        lonLinePos.push(cc.getScreenCoords(makeWorldPt(lon, lat, csys)));
+        lonLineAngles.push(angleOf(makeWorldPt(lon, Math.max(-90,lat-dLat), csys), makeWorldPt(lon, Math.min(90,lat+dLat), csys)));
+    }
+    for(const lat of latLevels) {
+        latLinePos.push(cc.getScreenCoords(makeWorldPt(labelLon, lat, csys)));
+        latLineAngles.push(angleOf(makeWorldPt(labelLon-dLon, lat, csys), makeWorldPt(labelLon+dLon, lat, csys)));
+    }
+    return {lonLinePos, lonLineAngles, latLinePos, latLineAngles};
+}
+
+function drawLines(bounds,  labels, xLines,yLines, worldLines, aitoff,screenWidth, useLabels,cc, plot, csys, centerWpt, levels) {
+    // Draw the lines previously computed, the longitude lines are first, then the latitude lines
+    const drawData=[];
+    const lineCount = xLines.length;
+    const lonLineCount = levels[0].length;
+
+    const {lonLinePos, lonLineAngles, latLinePos, latLineAngles}= getLabelPositionAndAngle(levels, cc, csys, centerWpt);
+    for (let i=0; i<lineCount; i++) {
+        const isLonLine = i<lonLineCount;
+        const labelPosition= isLonLine ? lonLinePos[i] : latLinePos[i-lonLineCount];
+        const labelAngle= isLonLine ? lonLineAngles[i] : latLineAngles[i-lonLineCount];
+        drawLabeledPolyLine(drawData, bounds, labels[i],labelPosition, labelAngle,isLonLine,
+            xLines[i], yLines[i], worldLines[i], aitoff,screenWidth, useLabels,cc, plot, csys);
+    }
+    return drawData;
+}
+
+function traceLines(cc, csys, levels, range, screenWidth, type) {
+    const xLines = [];
+    const yLines = [];
+    const worldLines = [];
+    for (let i=0; i<2; i++) {
+        for (const level of levels[i]) {
+            const points= findLine(cc, csys, i, level, range, screenWidth, type);
+            xLines.push(points[0]);
+            yLines.push(points[1]);
+            worldLines.push({lon:points.lon, lat:points.lat});
+        }
+    }
+    return {xLines, yLines, worldLines};
+}
+
+/**
+ * Make the range used to trace the lines from the range the levels were made for, with a margin so the lines
+ * reach the edges of the view
+ * @param {{lonMin:number, lonMax:number, latMin:number, latMax:number}} r
+ * @return {Array.<Array.<number>>} [[lonMin,lonMax],[latMin,latMax]], the longitudes may be outside 0-360
+ */
+function makeTraceRange(r) {
+    const lonSpan= r.lonMax-r.lonMin;
+    const latPad= (r.latMax-r.latMin)*TRACE_MARGIN;
+    const latRange= [Math.max(-90, r.latMin-latPad), Math.min(90, r.latMax+latPad)];
+    if (lonSpan*(1+2*TRACE_MARGIN)>=360) return [[0,360], latRange];
+    const lonPad= lonSpan*TRACE_MARGIN;
+    return [[r.lonMin-lonPad, r.lonMax+lonPad], latRange];
+}
+
+function computeImageGridLines(cc, csys, width,height, screenWidth, labelFormat, plot, centerWpt) {
+    const range = getRange(csys, width, height, cc);  // the range of the image
+    const imageRange= imageRangeToVisible(range, getPoles(cc,csys));
+    const r= intersectRanges(getVisibleRanges(plot, csys, cc, centerWpt), imageRange);
+    const {levels, labels}= makeGridLevels(plot, csys, labelFormat, r, centerWpt);
+    // Trace the lines only over the range that is seen, not the whole image. The number of points on a line
+    // grows until the line is smooth, limit it by the size of the view, not the size of the zoomed image.
+    const {width:vw=0, height:vh=0}= plot.viewDim ?? {};
+    const maxIntervals= Math.min(screenWidth, Math.max(vw, vh, 64));
+    const {xLines, yLines, worldLines}= traceLines(cc, csys, levels, makeTraceRange(r), maxIntervals, 'image');
+    return {xLines, yLines, worldLines, labels, levels};
+}
+
+function computeHipGridLines(cc, csys,  screenWidth, labelFormat, plot, centerWp) {
+    const r= getVisibleRanges(plot, csys, cc, centerWp);
+    const {levels, labels}= makeGridLevels(plot, csys, labelFormat, r, centerWp);
+
+    // the range used to trace the lines, with a margin so the lines reach the edges of the view
+    const [lonRange, latRange]= makeTraceRange(r);
+    const wraps= r.fullSky || r.poles || lonRange[1]-lonRange[0]>=359 || lonRange[0]<0 || lonRange[1]>360;
+    const range= [ wraps ? [0,360] : lonRange, latRange];
+
+    const {xLines, yLines, worldLines}= traceLines(cc, csys, levels, range, screenWidth, plot.plotType);
+    return {xLines, yLines, worldLines, labels, levels};
+}
+
+/**
+ * Find which poles are visible
+ * @param {CysConverter} cc
+ * @param {CoordinateSys} csys
+ * @param {boolean} [onScreen] - for images: true to test the view, false to test the whole image.
+ *                  HiPS always tests the view.
+ * @return {number} 0: no pole, 1: north pole, 2: south pole, 3: both poles
+ */
+function getPoles(cc, csys, onScreen= false){
+    const visible= (pt) => onScreen ? cc.isPointViewable(pt) : cc.pointInView(pt);
+    let poles=0;
+    if (visible(makeWorldPt(0, 90, csys))) poles +=1;
+    if (visible(makeWorldPt(0, -90, csys))) poles +=2;
+    return poles;
+}

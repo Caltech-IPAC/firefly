@@ -81,7 +81,8 @@ export function makeHeaderParse(header, altWcs='') {
             const retAry= [];
             let i= 0;
             for (let headerIdx = startIdx; headerIdx <= endIdx; headerIdx++) {
-                retAry[i]= getNumberHeader(header, `${keyRoot}${headerIdx}${altWcs}`,def);
+                const v= getNumberHeader(header, `${keyRoot}${headerIdx}${altWcs}`, NaN);
+                retAry[i]= isNaN(v) ? def : v;
                 i++;
             }
             return retAry;
@@ -131,10 +132,11 @@ export function makeDoubleHeaderParse(header,zeroHeader,altWcs) {
         },
         getDoubleAry(keyRoot,altWcs, startIdx,endIdx,def=undefined) {
             if (startIdx>endIdx) return def;
+            const hasValue= (ary) => ary.some( (v)=> v!==def );
             const retAry= hp.getDoubleAry(keyRoot,altWcs,startIdx,endIdx, def);
-            const validValueArr = retAry.filter( (v)=> v!==def );
-            if (validValueArr.length>0) return retAry;
-            return zhp ? zhp.getDoubleAry(keyRoot,altWcs, startIdx,endIdx,def) : def;
+            if (hasValue(retAry)) return retAry;
+            const zeroRetAry= zhp?.getDoubleAry(keyRoot,altWcs, startIdx,endIdx,def);
+            return zeroRetAry && hasValue(zeroRetAry) ? zeroRetAry : def;
         },
         hasKeyStartWith(startKeys){
            if (hp.hasKeyStartWith(startKeys)){
@@ -255,7 +257,7 @@ export function getNumberHeader(plotOrHeader, headerKey, defVal= NaN) {
  * @return {string}
  */
 export function convertFitsTableDataType(fdt) {
-    const aStr= fdt.match(/^[1-9]*/)?.[0];
+    const aStr= fdt.match(/^[0-9]*/)?.[0];
     const typeChar= fdt[aStr?.length??0];
     switch (typeChar) {
         case 'L': return 'boolean';
@@ -277,7 +279,7 @@ export function convertFitsTableDataType(fdt) {
 
 
 export function isFitsTableDataTypeArray(fdt) {
-    const aStr= fdt.match(/^[1-9]*/)?.[0];
+    const aStr= fdt.match(/^[0-9]*/)?.[0];
     return (aStr && aStr!=='1');
 }
 

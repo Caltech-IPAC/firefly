@@ -1,9 +1,17 @@
 import {AstroMath} from './astroMath';
 
 
-export function Projection(proj, lon0, lat0) {
+/**
+ * @param proj - projection code
+ * @param lon0 - longitude of the center of projection
+ * @param lat0 - latitude of the center of projection
+ * @param {number} [roll] - rotation of the view around the center, in degrees.  It is the position angle
+ *                  (east of north) of the screen-up direction at the center. 0 is north up, 180 is north down.
+ */
+export function Projection(proj, lon0, lat0, roll=0) {
 	this.PROJECTION = proj;
 	this.ROT = this.tr_oR(lon0, lat0);
+	if (roll) this.ROT= this.tr_roll(this.ROT, roll);
 }
 
 
@@ -164,6 +172,49 @@ Projection.prototype = {
 		R[2][0] = -R[0][2] * R[1][1];
 		R[2][1] =  R[0][2] * R[1][0];
 		return R;
+	},
+
+	/**
+	 * Rotate the view around the center of projection (the first row of R).
+	 * The screen-up row (R[2]) becomes cos(roll)*north + sin(roll)*east,
+	 * the screen-east row (R[1]) stays perpendicular to keep the matrix right-handed.
+	 * @param R - rotation matrix from tr_oR
+	 * @param roll - angle in degrees
+	 * @return new rotation matrix
+	 */
+	tr_roll(R, roll) {
+		const c= AstroMath.cosd(roll);
+		const s= AstroMath.sind(roll);
+		const r1= R[1].map( (v,i) => c*v - s*R[2][i]);
+		const r2= R[2].map( (v,i) => c*v + s*R[1][i]);
+		return [ [...R[0]], r1, r2];
+	},
+
+	/**
+	 * Find the roll a view centered on lon,lat needs so its screen-up direction matches this view's screen-up direction.
+	 * Used to keep the view orientation continuous when the center of projection is moved, for example
+	 * when dragging over a pole.
+	 * Away from the poles this is the position angle (degrees east of north) of this view's screen-up direction.
+	 * At a pole, where north is not defined, it is measured from the frame a view centered on lon,lat uses, so the
+	 * result is still correct when the center lands on a pole.
+	 * @param lon
+	 * @param lat
+	 * @return {number|undefined} angle in degrees in the range [0,360), undefined if it can not be determined
+	 */
+	upPositionAngleAt(lon, lat) {
+		const c= this.tr_ou(lon,lat);
+		const up= this.ROT[2];
+		const dot= up[0]*c[0] + up[1]*c[1] + up[2]*c[2];
+		const t= up.map( (v,i) => v - dot*c[i]); // up projected on the tangent plane at lon,lat
+		// screen-up (north) and east of a view centered on lon,lat with no roll, away from the poles they are the
+		// local north and east
+		const [, east, north]= this.tr_oR(lon, lat);
+		const tn= t[0]*north[0] + t[1]*north[1] + t[2]*north[2];
+		const te= t[0]*east[0] + t[1]*east[1] + t[2]*east[2];
+		if (tn===0 && te===0) return undefined;
+		let pa= AstroMath.atan2d(te,tn);
+		if (pa<0) pa+=360;
+		return pa;
 	},
 
 	/**

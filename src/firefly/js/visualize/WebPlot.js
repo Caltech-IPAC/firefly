@@ -333,7 +333,7 @@ function makePlotTemplate(plotId, plotType, asOverlay, imageCoordSys) {
     };
 }
 
-const alphabetAry= 'ABCDEFGHIJKLMNOPQRSTUVWZYZ'.split('');
+const alphabetAry= 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 
 /**
  * return an array of all the alt projections in this file.
@@ -734,7 +734,7 @@ function makeHiPSCoordSys(hipsProperties) {
 export function replaceHiPSProjectionUsingProperties(plot, hipsProperties, wp= makeWorldPt(0,0)) {
     const projection= makeHiPSProjection(makeHiPSCoordSys(hipsProperties), wp.x, wp.y, isHiPSAitoff(plot));
     const {coordSys}= projection;
-    return { ...plot, imageCoordSys: coordSys, dataCoordSys: coordSys, projection, allWCSMap: {'':projection} };
+    return { ...replaceProjection(plot, projection), imageCoordSys: coordSys, dataCoordSys: coordSys };
 }
 
 /**
@@ -745,13 +745,6 @@ export function replaceHiPSProjectionUsingProperties(plot, hipsProperties, wp= m
 export function replaceProjection(plot, projection) {
     return { ...plot, conversionCache: new Map(), projection, allWCSMap: {'':projection} };
 }
-
-/**
- * Return true if this is a WebPlot obj
- * @param {object} o
- * @return boolean - true if this object is a WebPlot
- */
-export const isPlot= (o) => Boolean(o && o.plotType && o.plotId && o.plotImageId && o.conversionCache);
 
 /**
  * @param {WebPlot|undefined} plot
@@ -789,15 +782,29 @@ export const changeHiPSProjectionCenter = (plot, wp) => changeHiPSProjectionCent
  * @param {WebPlot|CysConverter} plot
  * @param {WorldPt} [wp] new center of projection, if undefined then it will keep the same center point
  * @param {boolean} [fullSky] true if this is a fullSky projection (AITOFF), if undefined then it will stay the same
+ * @param {number} [roll] rotation of the view in degrees (0: north up, 180: north down), if undefined then it will stay the same
  * @return {WebPlot}
  */
-export function changeHiPSProjectionCenterAndType(plot, wp, fullSky) {
+export function changeHiPSProjectionCenterAndType(plot, wp, fullSky, roll) {
     if (!plot) return undefined;
     const fullSkyToUse = isUndefined(fullSky) ? isHiPSAitoff(plot) : fullSky;
     const cWp = convertCelestial(wp, plot.projection.coordSys);
     const x = cWp?.x ?? plot.projection.header.crval1;
     const y = cWp?.y ?? plot.projection.header.crval2;
-    return replaceProjection(plot, makeHiPSProjection(plot.projection.coordSys, x, y, fullSkyToUse));
+    const rollToUse = isUndefined(roll) ? (plot.projection.header.hipsRoll ?? 0) : roll;
+    return replaceProjection(plot, makeHiPSProjection(plot.projection.coordSys, x, y, fullSkyToUse, rollToUse));
+}
+
+/**
+ * Make a version of a HiPS plot centered on 0,0 and north up (roll 0). This is used to measure the pixel scale.
+ * The scale functions read the longitude one pixel from 0,0, which is only correct when east is to the left, so
+ * the roll must not be carried over from the plot.
+ * @param {WebPlot} plot
+ * @return {{refPlot:WebPlot,cc:CysConverter}}
+ */
+export function makeHiPSScaleReferencePlot(plot) {
+    const refPlot= changeHiPSProjectionCenterAndType(plot, makeWorldPt(0,0, plot.imageCoordSys), undefined, 0);
+    return {refPlot, cc:CysConverter.make(refPlot)};
 }
 
 export const getScreenPixScaleArcSec= memorizeLastCall((plot) => {
@@ -807,8 +814,7 @@ export const getScreenPixScaleArcSec= memorizeLastCall((plot) => {
     }
     else if (isHiPS(plot)) {
         const pt00= makeWorldPt(0,0, plot.imageCoordSys);
-        const tmpPlot= changeHiPSProjectionCenter(plot, pt00);
-        const cc= CysConverter.make(tmpPlot);
+        const {cc}= makeHiPSScaleReferencePlot(plot);
         const scrP= cc.getScreenCoords( pt00);
         const pt2= cc.getWorldCoords( makeScreenPt(scrP.x-1, scrP.y), plot.imageCoordSys);
         return Math.abs(0-pt2.x)*3600; // note don't have to use angular distance formula here, because of the location of the point
@@ -856,8 +862,7 @@ export function getPixScaleDeg(plot) {
     }
     else if (isHiPS(plot)) {
         const pt00= makeWorldPt(0,0, plot.imageCoordSys);
-        const tmpPlot= changeHiPSProjectionCenter(plot, pt00);
-        const cc= CysConverter.make(tmpPlot);
+        const {cc}= makeHiPSScaleReferencePlot(plot);
         const imP= cc.getImageCoords( pt00);
         const pt2= cc.getWorldCoords( makeImagePt(imP.x-1, imP.y), plot.imageCoordSys);
         return Math.abs(0-pt2.x);
@@ -865,15 +870,20 @@ export function getPixScaleDeg(plot) {
     return 0;
 }
 
-export function getDevPixScaleDeg(plot) {
+/**
+ * The size of a device pixel in degrees. It is cached for the last few plots because for HiPS it builds a reference plot,
+ * and it is called for every line segment when checking for wrapping (CysConverter.coordsWrap).
+ * @param {WebPlot|CysConverter} plot
+ * @return {number}
+ */
+export const getDevPixScaleDeg= memorizeLastCall((plot) => {
     if (!plot?.projection || !isKnownType(plot) ) return 0;
     if (isImage(plot)) {
         return (plot.projection.getPixelScaleArcSec()/3600) / plot.zoomFactor;
     }
     else if (isHiPS(plot)) {
         const pt00= makeWorldPt(0,0, plot.imageCoordSys);
-        const tmpPlot= changeHiPSProjectionCenter(plot, pt00);
-        const cc= CysConverter.make(tmpPlot);
+        const {cc}= makeHiPSScaleReferencePlot(plot);
         const devP= cc.getDeviceCoords( pt00);
         if (!devP) return 0;
         const pt2= cc.getWorldCoords( makeDevicePt(devP.x-1, devP.y), plot.imageCoordSys);
@@ -881,23 +891,7 @@ export function getDevPixScaleDeg(plot) {
         return Math.abs(0-pt2.x);
     }
     return 0;
-}
-
-export function getImagePixScaleDeg(plot) {
-    if (!plot?.projection || !isKnownType(plot) ) return 0;
-    if (isImage(plot)) {
-        return (plot.projection.getPixelScaleArcSec()/3600) / plot.zoomFactor;
-    }
-    else if (isHiPS(plot)) {
-        const pt00= makeWorldPt(0,0, plot.imageCoordSys);
-        const tmpPlot= changeHiPSProjectionCenter(plot, pt00);
-        const cc= CysConverter.make(tmpPlot);
-        const devP= cc.getImageCoords( pt00);
-        const pt2= cc.getWorldCoords( makeImagePt(devP.x-1, devP.y), plot.imageCoordSys);
-        return Math.abs(0-pt2.x);
-    }
-    return 0;
-}
+}, 4);
 
 export const isBlankHiPSURL= (url) => url.toLowerCase()===BLANK_HIPS_URL;
 
@@ -925,7 +919,7 @@ export function processHeaderData(wpInit, plotState) {
         headerInfo.wlDataAry= wpInit.headerAry.map( (h, idx) => {
             const bStr= allBandAry[idx]?.toString();
             const bandWlTab= relatedData?.filter((r) => r.dataType===RDConst.WAVELENGTH_TABLE_RESOLVED && r.band===bStr);
-            parseWavelengthHeaderInfo(h,'',wpInit.zeroHeaderAry[0], bandWlTab);
+            return parseWavelengthHeaderInfo(h,'',wpInit.zeroHeaderAry[0], bandWlTab);
         });
     }
 
