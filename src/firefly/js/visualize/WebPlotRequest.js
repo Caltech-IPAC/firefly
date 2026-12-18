@@ -176,9 +176,8 @@ const clientSideKeys = [WPConst.PREFERENCE_COLOR_KEY, WPConst.GRID_ON,
         ];
 
 
-// The page's default color table. Firefly sets it when it starts (Firefly.js, installOptions). Until then it is
-// unset, and a request made before then gets no color table: a copy made after startup (makeCopy, makeFromObj)
-// gets the page's default, so an image never shows the color table of a page that had not started.
+// The page's default color table. It is unset until Firefly starts: installOptions() in Firefly.js then sets it
+// from the app options.
 let defColorTable;
 
 export const setDefaultImageColorTable = (ct) => defColorTable = ct;

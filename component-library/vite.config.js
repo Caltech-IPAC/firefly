@@ -87,7 +87,6 @@ export const scopeGlobalCss = {
 export const sharedConfig = {
     resolve: {
         // Firefly's source finds lodash in the repo's node_modules and the library's in component-library/node_modules.
-        // Without this the build bundles both copies, one of them into the shell's chunks.
         dedupe: ['lodash'],
         alias: [
             // Redirect MUI icon imports to the /esm/ subpath at resolve time so
@@ -115,8 +114,7 @@ export const sharedConfig = {
         // Bundled CJS packages (redux, redux-saga) reference the Node.js
         // `global` object; map it to the standard browser equivalent.
         global: 'globalThis',
-        // Build-time constants read by Firefly's WebUtil.js at runtime. Vite turns this object into JSON itself,
-        // so the values are written plain: a value passed through JSON.stringify here would keep its quotes.
+        // Build-time constants read by Firefly's WebUtil.js at runtime. Vite turns this object into JSON.
         __PROPS__: {
             BUILD_ENV:           process.env.BUILD_ENV ?? 'dev',
             SCRIPT_NAME:         [],
@@ -198,8 +196,6 @@ export default defineConfig(({ command }) => ({
                     // peerDependencies in package.json; the consumer installs them.
                     /^react(\/|$)/,
                     /^react-dom(\/|$)/,
-                    // MUI and Emotion are not here on purpose: the library has its own copy of both, so that
-                    // Firefly's theme and the host app's cannot reach each other.
 
                     // ── dependencies ─────────────────────────────────────────
                     // Auto-installed when the consumer runs yarn/npm install.
@@ -214,7 +210,7 @@ export default defineConfig(({ command }) => ({
                     'prop-types',
                     'shallowequal',
 
-                    // lodash is BUNDLED: plain Node cannot take named imports from a CommonJS package such as lodash.
+                    // lodash is bundled
 
                     // redux / redux-saga / redux-thunk stay BUNDLED.
                     // They are Firefly's internal state machinery and their
