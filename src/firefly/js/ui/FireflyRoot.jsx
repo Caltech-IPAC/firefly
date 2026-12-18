@@ -1,4 +1,4 @@
-import React, {useEffect, useMemo} from 'react';
+import React, {useEffect} from 'react';
 import {ScopedCssBaseline, extendTheme, CssVarsProvider, useColorScheme, GlobalStyles} from '@mui/joy';
 
 import {isDefined, toBoolean} from '../util/WebUtil';
@@ -46,6 +46,23 @@ const getThemeOptions = () => {
     return {customized: theme?.customized, colorMode: theme?.colorMode, embedded};
 };
 
+let builtTheme;     // the last theme built, with the options it was built from: {customized, cssVarPrefix, theme}
+
+/**
+ * Every FireflyRoot on the page reads the same theme options, so they share one theme object. Building one is slow,
+ * and a host app's page can hold a FireflyRoot per component.
+ * @param {Function} [customized]  the app option `theme.customized`
+ * @param {object} themeNames      from getPageNames()
+ * @returns {object} the theme for CssVarsProvider
+ */
+function getTheme(customized, themeNames) {
+    const {cssVarPrefix} = themeNames;
+    if (!builtTheme || builtTheme.customized !== customized || builtTheme.cssVarPrefix !== cssVarPrefix) {
+        builtTheme = {customized, cssVarPrefix, theme: extendTheme({...(customized?.() || defaultTheme()), ...themeNames})};
+    }
+    return builtTheme.theme;
+}
+
 /** The variables and rules of global.css that depend on the theme. */
 const themedCss = ({vars, palette}) => ({
     '--split-pane-resizer-color': vars.palette.neutral.outlinedDisabledColor,
@@ -68,7 +85,7 @@ export function FireflyRoot({sx, style, children, ctxProperties = {}}) {
 
     const {customized, colorMode, embedded} = useStoreConnector(getThemeOptions);
     const {themeNames, providerNames} = getPageNames();
-    const theme = useMemo(() => extendTheme({...(customized?.() || defaultTheme()), ...themeNames}), [customized, embedded]);
+    const theme = getTheme(customized, themeNames);
 
     const appOps= getAppOptions();
     if (isDefined(appOps.showUserInfo)) { // the showUserInfo option will override the property default
