@@ -6,8 +6,6 @@ package edu.caltech.ipac.firefly.server.query;
 import edu.caltech.ipac.firefly.data.TableServerRequest;
 import edu.caltech.ipac.firefly.server.network.HttpServiceInput;
 import edu.caltech.ipac.firefly.server.network.HttpServices;
-import edu.caltech.ipac.table.DataGroup;
-import edu.caltech.ipac.table.io.VoTableReader;
 
 import java.io.File;
 
@@ -28,7 +26,8 @@ public class DaliQuery extends EmbeddedDbProcessor {
     public static final String ID = "DaliQuery";
     public static final String SVC_URL = "serviceUrl";
 
-    public DataGroup fetchDataGroup(TableServerRequest req) throws DataAccessException {
+    @Override
+    protected File fetchDataFile(TableServerRequest req) throws DataAccessException {
         var inputs = createInput(req);
         updateJob(ji -> ji.getAux().setJobUrl(inputs.getRequestUrl()));
 
@@ -38,11 +37,8 @@ public class DaliQuery extends EmbeddedDbProcessor {
             if (status.isError()) {
                 throw DaliUtil.createDax("Failed to retrieve the result", inputs.getRequestUrl(), status.getException());
             }
-            DataGroup[] results = VoTableReader.voToDataGroups(outFile.getAbsolutePath());
-
             setJobResults(outFile);
-
-            return results.length > 0 ? results[0] : null;
+            return outFile;
 
         } catch (Exception e) {
             throw DaliUtil.createDax("Failed to retrieve the result", inputs.getRequestUrl(), e);

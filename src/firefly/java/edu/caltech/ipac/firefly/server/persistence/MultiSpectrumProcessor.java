@@ -66,6 +66,14 @@ public class MultiSpectrumProcessor extends EmbeddedDbProcessor {
     };
 
 
+    /**
+     * The job's result is the source file without the data product columns; fetch again so they are added.
+     */
+    @Override
+    protected File getCachedFile(TableServerRequest req) {
+        return null;
+    }
+
     public DataGroup fetchDataGroup(TableServerRequest treq) throws DataAccessException {
         try {
             String source = treq.getParam(SOURCE);

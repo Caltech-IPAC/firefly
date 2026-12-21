@@ -8,7 +8,7 @@ import edu.caltech.ipac.firefly.data.ServerRequest;
 import edu.caltech.ipac.firefly.data.TableServerRequest;
 import edu.caltech.ipac.firefly.server.ServerContext;
 import edu.caltech.ipac.firefly.server.query.DataAccessException;
-import edu.caltech.ipac.firefly.server.query.DbFromFileProcessor;
+import edu.caltech.ipac.firefly.server.query.EmbeddedDbProcessor;
 import edu.caltech.ipac.firefly.server.query.SearchManager;
 import edu.caltech.ipac.firefly.server.query.SearchProcessor;
 import edu.caltech.ipac.firefly.server.query.SearchProcessorImpl;
@@ -16,6 +16,7 @@ import edu.caltech.ipac.firefly.server.util.QueryUtil;
 import edu.caltech.ipac.firefly.server.ws.WsServerUtils;
 import edu.caltech.ipac.table.DataGroup;
 import edu.caltech.ipac.table.DataGroupPart;
+import edu.caltech.ipac.util.FormatUtil;
 
 import java.io.File;
 
@@ -26,7 +27,7 @@ import static edu.caltech.ipac.util.StringUtils.isEmpty;
 
 
 @SearchProcessorImpl(id = PROC_ID)
-public class IpacTableFromSource extends DbFromFileProcessor {
+public class IpacTableFromSource extends EmbeddedDbProcessor {
     public static final String PROC_ID = "IpacTableFromSource";
     private static final String TBL_TYPE = "tblType";
     private static final String TYPE_CATALOG = "catalog";
@@ -47,7 +48,13 @@ public class IpacTableFromSource extends DbFromFileProcessor {
     }
 
     @Override
-    public File getDataFile(TableServerRequest req) throws DataAccessException {
+    protected FormatUtil.Format getDataFileFormat(TableServerRequest req) {
+        String format = req.getParam(FORMAT);
+        return isEmpty(format) ? null : FormatUtil.Format.valueOf(format);
+    }
+
+    @Override
+    protected File fetchDataFile(TableServerRequest req) throws DataAccessException {
         String source = req.getParam(ServerParams.SOURCE);
         String altSource = req.getParam(ServerParams.ALT_SOURCE);
         updateJob(ji -> ji.getAux().setJobUrl(source));

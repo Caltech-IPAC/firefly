@@ -11,6 +11,7 @@ package edu.caltech.ipac.firefly.server.persistence;
 import edu.caltech.ipac.astro.ibe.IBE;
 import edu.caltech.ipac.astro.ibe.IbeDataSource;
 import edu.caltech.ipac.astro.ibe.IbeQueryParam;
+import edu.caltech.ipac.firefly.data.ServerRequest;
 import edu.caltech.ipac.firefly.data.SortInfo;
 import edu.caltech.ipac.firefly.data.TableServerRequest;
 import edu.caltech.ipac.firefly.data.table.MetaConst;
@@ -33,7 +34,6 @@ import edu.caltech.ipac.util.cache.StringKey;
 
 import java.io.File;
 import java.io.IOException;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
@@ -56,7 +56,7 @@ public class QueryIBE extends EmbeddedDbProcessor {
 
 
     @Override
-    public DataGroup fetchDataGroup(TableServerRequest request) throws DataAccessException {
+    protected File fetchDataFile(TableServerRequest request) throws DataAccessException {
         try {
             String mission = request.getParam(MISSION);
             String multiPos = request.getParam(MULTI_POS_FILE);
@@ -84,12 +84,15 @@ public class QueryIBE extends EmbeddedDbProcessor {
                 SortInfo sortInfo = IBEUtils.getSortInfo(ibeDataSource);
                 request.setSortInfo(sortInfo);
             }
-            DataGroup dg = IpacTableReader.read(ofile);
-            addAddtlMeta(dg.getTableMeta(), Arrays.asList(dg.getDataDefinitions()), request);
-            return dg;
+            return ofile;
         } catch (IOException e) {
             throw new DataAccessException("IBE query failed", e);
         }
+    }
+
+    @Override
+    public void prepareTableMeta(TableMeta meta, List<DataType> columns, ServerRequest request) {
+        addAddtlMeta(meta, columns, QueryUtil.assureType(TableServerRequest.class, request));
     }
 
     private void addAddtlMeta(TableMeta meta, List<DataType> columns, TableServerRequest request) {

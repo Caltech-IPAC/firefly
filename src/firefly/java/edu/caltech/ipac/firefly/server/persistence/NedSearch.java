@@ -11,6 +11,7 @@ import edu.caltech.ipac.table.DataGroup;
 import edu.caltech.ipac.table.DataObject;
 import edu.caltech.ipac.table.DataType;
 
+import java.io.File;
 import java.io.UnsupportedEncodingException;
 import java.net.URLEncoder;
 
@@ -29,6 +30,22 @@ public class NedSearch extends QueryByConeSearchURL {
     private String NED_OBJECT_NAME = "Object Name";
     private String linkColName = "Details";
     static String url = "https://ned.ipac.caltech.edu/byname?objname=%s";
+
+    /**
+     * The link column is filled row by row, so the rows must be in memory; use fetchDataGroup instead of streaming the file.
+     */
+    @Override
+    protected File fetchDataFile(TableServerRequest req) throws DataAccessException {
+        return null;
+    }
+
+    /**
+     * The job's result is the VOTable without the link column; fetch again so the column is added.
+     */
+    @Override
+    protected File getCachedFile(TableServerRequest req) {
+        return null;
+    }
 
     @Override
     public DataGroup fetchDataGroup(TableServerRequest req) throws DataAccessException {

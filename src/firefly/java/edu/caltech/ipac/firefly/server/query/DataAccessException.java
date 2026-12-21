@@ -30,6 +30,15 @@ public class DataAccessException extends Exception {
         }
     }
 
+    /**
+     * The source has no table at the requested index; e.g. a VOTable with only meta, which is a valid, empty result.
+     */
+    public static class NoTable extends DataAccessException {
+        public NoTable(String msg) {
+            super(msg);
+        }
+    }
+
     public static class FileNotFound extends DataAccessException {
         public FileNotFound(String msg, File f) {
             super(msg, new FileNotFoundException(makeMsg(f)));

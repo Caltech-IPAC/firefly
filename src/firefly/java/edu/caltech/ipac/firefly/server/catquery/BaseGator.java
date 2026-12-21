@@ -13,10 +13,8 @@ import edu.caltech.ipac.firefly.server.query.EmbeddedDbProcessor;
 import edu.caltech.ipac.firefly.server.util.Logger;
 import edu.caltech.ipac.firefly.server.util.QueryUtil;
 import edu.caltech.ipac.firefly.server.util.multipart.MultiPartPostBuilder;
-import edu.caltech.ipac.table.DataGroup;
 import edu.caltech.ipac.table.DataType;
 import edu.caltech.ipac.table.TableMeta;
-import edu.caltech.ipac.table.io.IpacTableReader;
 import edu.caltech.ipac.util.AppProperties;
 import edu.caltech.ipac.util.Assert;
 import edu.caltech.ipac.util.FileUtil;
@@ -60,13 +58,9 @@ public abstract class BaseGator extends EmbeddedDbProcessor {
     private static final int MSG_IDX = 1;
 
 
-    public DataGroup fetchDataGroup(TableServerRequest req) throws DataAccessException {
-        try {
-            return IpacTableReader.read(loadDataFile(req));
-        } catch (IOException e) {
-            _log.error(e, e.toString());
-            throw new DataAccessException("Catalog Query Failed", e);
-        }
+    @Override
+    protected File fetchDataFile(TableServerRequest req) throws DataAccessException {
+        return loadDataFile(req);
     }
 
     protected File loadDataFile(TableServerRequest request) throws DataAccessException {

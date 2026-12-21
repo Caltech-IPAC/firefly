@@ -17,14 +17,6 @@ import static edu.caltech.ipac.table.TableMeta.RESULTSET_ID;
 public class SubQueryProcessor extends EmbeddedDbProcessor {
 
     @Override
-    public DataGroup fetchDataGroup(TableServerRequest req) throws DataAccessException {
-        // this method will not be called because ingestDataIntoDb is overridden.
-        // this processor operate on the results(db) of an existing request.
-        // it needs the original dbFile and dbAdapter.  A new abstract method is created for this.  see #fetchData()
-        return null;
-    }
-
-    @Override
     public DbAdapter getDbAdapter(TableServerRequest treq) {
         try {
             TableServerRequest sreq = QueryUtil.getSearchRequest(treq);

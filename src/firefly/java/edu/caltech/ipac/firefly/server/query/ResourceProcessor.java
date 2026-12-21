@@ -46,7 +46,7 @@ import static edu.caltech.ipac.util.FileUtil.writeStringToFile;
             @ParamDoc(name = "scope",           desc = "visibility of this resource.  one of 'global', 'user', 'protected'.  defaults to 'global'"),
             @ParamDoc(name = "secret",          desc = "secret token used to access 'protected' resources"),
         })
-public class ResourceProcessor extends DbFromFileProcessor {
+public class ResourceProcessor extends EmbeddedDbProcessor {
     public static final String PROC_ID = "ResourceProcessor";
     public static final String SUBDIR_PATH = "resource-db";
 
@@ -108,8 +108,11 @@ public class ResourceProcessor extends DbFromFileProcessor {
         return null;
     }
 
+    /**
+     * Uses the referenced processor's results as the source of this resource.
+     */
     @Override
-    public File getDataFile(TableServerRequest req) throws DataAccessException {
+    protected File fetchDataFile(TableServerRequest req) throws DataAccessException {
         TableServerRequest sreq = QueryUtil.getSearchRequest(req);
         if (getRefProcessor(sreq) instanceof CanGetDataFile proc) {
             return proc.getDataFile(sreq);
