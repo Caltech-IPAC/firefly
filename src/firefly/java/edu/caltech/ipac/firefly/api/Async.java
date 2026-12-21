@@ -9,6 +9,7 @@ import static edu.caltech.ipac.util.FormatUtil.Format.*;
 import edu.caltech.ipac.firefly.server.RequestOwner;
 import edu.caltech.ipac.firefly.server.ServerCommandAccess;
 import edu.caltech.ipac.firefly.server.ServerContext;
+import edu.caltech.ipac.firefly.server.util.ResponseUtil;
 import edu.caltech.ipac.firefly.server.SrvParam;
 import edu.caltech.ipac.firefly.server.servlets.BaseHttpServlet;
 import edu.caltech.ipac.firefly.server.util.Logger;
@@ -16,7 +17,6 @@ import edu.caltech.ipac.firefly.core.background.Job;
 import edu.caltech.ipac.firefly.core.background.JobInfo;
 import edu.caltech.ipac.firefly.core.background.JobManager;
 
-import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Instant;
@@ -189,12 +189,7 @@ public class Async extends BaseHttpServlet {
     }
 
     private static void sendResponse(String json, HttpServletResponse res) throws Exception {
-        json = json + "\n";
-        res.setContentType(JSON.mime());
-        res.setContentLength(json.length());
-        ServletOutputStream out = res.getOutputStream();
-        out.write(json.getBytes());
-        out.close();
+        ResponseUtil.sendText(res, JSON.mime(), json + "\n");
     }
 
     static public String getAsyncUrl() {
