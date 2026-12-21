@@ -10,6 +10,7 @@ import edu.caltech.ipac.firefly.server.network.HttpServiceInput;
 import edu.caltech.ipac.firefly.server.network.HttpServices;
 import edu.caltech.ipac.firefly.server.util.LockingRetrieve;
 import edu.caltech.ipac.firefly.server.util.Logger;
+import edu.caltech.ipac.firefly.server.util.ResponseUtil;
 import edu.caltech.ipac.util.AppProperties;
 import edu.caltech.ipac.util.FileUtil;
 import edu.caltech.ipac.util.FormatUtil;
@@ -31,7 +32,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.URL;
-import java.nio.charset.StandardCharsets;
 
 import static edu.caltech.ipac.util.StringUtils.isEmpty;
 
@@ -271,11 +271,8 @@ public class AnyFileDownload extends BaseHttpServlet {
     }
 
     private static void sendTextError(HttpServletResponse res, int status, String msg) throws IOException {
-        byte[] body = msg.getBytes(StandardCharsets.UTF_8);
         res.setStatus(status);
-        res.setContentType("text/plain;charset=utf-8");
-        res.setContentLength(body.length);
-        res.getOutputStream().write(body);
+        ResponseUtil.sendText(res, FormatUtil.Format.TEXT.mime(), msg);
     }
 
     /**
