@@ -1,7 +1,8 @@
 /*eslint-env node, jest */
 import {flux} from 'firefly/core/ReduxFlux.js';
 import {
-    CHART_ADD, CHART_MOUNTED, CHART_REMOVE, CHART_TRACE_REMOVE, CHART_UNMOUNTED, CHART_UPDATE, reducer
+    CHART_ADD, CHART_MOUNTED, CHART_REMOVE, CHART_TRACE_REMOVE, CHART_UI_EXPANDED, CHART_UNMOUNTED, CHART_UPDATE,
+    reducer
 } from 'firefly/charts/ChartsCntlr.js';
 
 // default chart ids are 'default-' + tbl_id, and tbl_id can contain a period
@@ -59,5 +60,26 @@ describe('ChartsCntlr reducer with a chart id containing a period, reading chart
             {type: CHART_TRACE_REMOVE, payload: {chartId: DOTTED_CHART_ID, traceNum: 0}});
         expect(traceRemovedState.data[DOTTED_CHART_ID].data.map((trace) => trace.name)).toEqual(['trace1']);
         expect(traceRemovedState.data['default-2mass']).toBeUndefined();
+    });
+});
+
+// CHART_REMOVE reads the expanded chart from the store (getExpandedChartProps), not from the reducer state
+describe('ChartsCntlr reducer removing a chart while charts are expanded', () => {
+    let storeChartState;
+    beforeEach(() => {
+        jest.spyOn(flux, 'getState').mockImplementation(() => ({charts: storeChartState}));
+        storeChartState = reducer(undefined, {type: CHART_UI_EXPANDED,
+            payload: {chartId: 'expandedChart', expandedViewerId: 'pinnedCharts', layout: 'grid'}});
+    });
+    afterEach(() => jest.restoreAllMocks());
+
+    test('CHART_REMOVE of the expanded chart keeps the expanded viewer and layout', () => {
+        const removedState = reducer(storeChartState, {type: CHART_REMOVE, payload: {chartId: 'expandedChart'}});
+        expect(removedState.ui.expanded).toEqual({expandedViewerId: 'pinnedCharts', layout: 'grid'});
+    });
+
+    test('CHART_REMOVE of another chart leaves the expanded state as is', () => {
+        const removedState = reducer(storeChartState, {type: CHART_REMOVE, payload: {chartId: 'otherChart'}});
+        expect(removedState.ui.expanded).toBe(storeChartState.ui.expanded);
     });
 });
