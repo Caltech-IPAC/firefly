@@ -47,6 +47,7 @@ Some Java and Jest tests read data from a separate `firefly_test_data` repo (int
 - Add short comments where the reason isn't obvious (a temporary hardcode, a subtle check); don't narrate what the code does.
 - JSDoc: when a function also has rest params, document destructured props as `@param {object} props` / `@param props.field` to satisfy `jsdoc/check-param-names`.
 - Tests: one helper per function under test, named after that function. Avoid chained generic helpers and hidden defaults — each test should show its inputs.
+- When you fix a UI bug or change what users see, offer to add a scenario with `/ui-test-scenario` (written test steps in `docs/ui-testing/`).
 - Before upgrading a JS dependency, check `package-json-doc.md` for why some packages are held at older versions.
 
 ## How to approach a change
