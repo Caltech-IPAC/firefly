@@ -41,7 +41,8 @@ Some Java and Jest tests read data from a separate `firefly_test_data` repo (int
 
 - Match the surrounding code's style, reuse existing utilities, and follow established patterns rather than reinventing them. The exception is a pattern that's clearly legacy or bug-prone. Use the modern approach there, and say that you did.
 - Use descriptive names — no single-letter or cryptic abbreviations like `t`, `xs`, `ll`; the name should say what the value holds.
-- Don't read the store directly while rendering (e.g. `getViewer(getMultiViewRoot(), id)`, `getVal()`). Use `useStoreConnector` or a field hook such as `useFieldGroupRerender`. React Compiler caches direct reads, so they go stale, and a component it skips today may be compiled after a small edit.
+- Don't read the store directly while rendering (e.g. `getViewer(getMultiViewRoot(), id)`, or `getVal()` from `FieldGroupCtx`). React Compiler caches these reads, so they can go stale. Use the value returned by `useStoreConnector` or a field hook such as `useFieldGroupRerender`; calling the hook and then `getVal()` still goes stale. This applies even to components React Compiler skips today, since a small edit can make them compile. Direct reads in event handlers and effects are fine.
+- Use `pv?.plotId` in event handlers when `pv` can be undefined. React Compiler may read it while rendering, so `pv.plotId` can crash even if the handler never runs.
 - For debug output, use `Logger` from `util/Logger.js` rather than `console.log`. Turn it on in the browser console with `window.firefly.debug = 'debug'`; filter it with `window.firefly.debugTags = 'Table'`.
 - Add short comments where the reason isn't obvious (a temporary hardcode, a subtle check); don't narrate what the code does.
 - JSDoc: when a function also has rest params, document destructured props as `@param {object} props` / `@param props.field` to satisfy `jsdoc/check-param-names`.
