@@ -25,15 +25,19 @@ export function AppConfigDrawer({containerElement, drawerWidth= '20rem', allowMe
 
     return (
         <Drawer container={containerElement} open={visible} onClose={() => closeSideBar()} sx={{ '--Drawer-horizontalSize': drawerWidth, ...sx}} {...props} >
-            <ModalClose sx={{transform: 'translateY(-50%)', top: `calc(${drawerTitleSx.height} / 2 + ${drawerTitleSx.m})`}}/>
-            <DialogTitle level='h4' sx={(theme) => ({m: drawerTitleSx.m, color: theme.vars.palette.text.tertiary, fontWeight: theme.vars.fontWeight.md})}>
-                <Stack direction='row' spacing={.5} alignItems='center'>
-                    <IconButton onClick={() => closeSideBar()}>
-                        {appIconEl}
-                    </IconButton>
-                    <span>{appTitle}</span>
+            <Stack direction='horizontal' justifyContent='space-between' sx={{pt:.25}}>
+                <DialogTitle level='h4' sx={(theme) => ({m: drawerTitleSx.m, color: theme.vars.palette.text.tertiary, fontWeight: theme.vars.fontWeight.md})}>
+                    <Stack direction='row' spacing={.5} sx={{alignItems:'center'}}>
+                        <IconButton onClick={() => closeSideBar()}>
+                            {appIconEl}
+                        </IconButton>
+                        <span>{appTitle}</span>
+                    </Stack>
+                </DialogTitle>
+                <Stack justifyContent='center' sx={{mr:1}}>
+                    <ModalClose sx={{position:'relative', top:'unset', right:'unset'}}/>
                 </Stack>
-            </DialogTitle>
+            </Stack>
 
             {/* Drawer content --- */}
             <Stack justifyContent='space-between' height={1}>

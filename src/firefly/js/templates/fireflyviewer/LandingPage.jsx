@@ -91,7 +91,7 @@ export function LandingPage({slotProps={}, sx, ...props}) {
 }
 
 
-function DefaultAppBranding({title, desc}) {
+export function DefaultAppBranding({title, desc}) {
     return (
         <Stack spacing={.25} alignItems='center'>
             <Typography fontSize='xl3' color='neutral'>{title}</Typography>

@@ -10,6 +10,7 @@ import {ImageExpandedMode} from 'firefly/visualize/iv/ImageExpandedMode.jsx';
 import {VersionInfo} from 'firefly/ui/VersionInfo.jsx';
 
 import FOOTER_BG from 'images/ipac_bar.jpg';
+import {LANDING_PAGE_ACTION} from '../../core/CoreConst';
 import {DEFAULT_PLOT2D_VIEWER_ID} from '../../visualize/VisConst';
 
 /**
@@ -29,15 +30,16 @@ import {DEFAULT_PLOT2D_VIEWER_ID} from '../../visualize/VisConst';
  * @return {JSX.Element}
  */
 export function MainPanel({dropDownComponent, footer, showDropDown, useDefaultExpandedView=false, children}) {
-    const {mode} = useStoreConnector(getLayouInfo);
+    const {mode,dropDown} = useStoreConnector(getLayouInfo);
     const expanded = mode?.expanded || LO_VIEW.none;
     showDropDown ??= !!dropDownComponent;
+    const usePadding= Boolean(dropDownComponent && dropDown?.menuItem?.view===LANDING_PAGE_ACTION);
 
     const contentView  = () => useDefaultExpandedView && expanded !== LO_VIEW.none ? <ExpandedView expanded={expanded}/> : children;
     const dropDownView = () => {
         return (
-            <Stack id='drop-down' flexGrow={1} spacing={1} mb={1} overflow='hidden'>
-                <Stack flexGrow={1} px={1} overflow='auto'>
+            <Stack id='drop-down' flexGrow={1} spacing={1} mb={usePadding?1:0} overflow='hidden'>
+                <Stack flexGrow={1} px={usePadding?1:0} overflow='auto'>
                     {dropDownComponent}
                 </Stack>
             </Stack>
@@ -45,7 +47,7 @@ export function MainPanel({dropDownComponent, footer, showDropDown, useDefaultEx
     };
 
     return (
-        <Stack flexGrow={1} overflow='auto'>
+        <Stack flexGrow={1} overflow='auto' className='mainPanel'>
                 {showDropDown ? dropDownView() : contentView()}
         </Stack>
     );

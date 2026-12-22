@@ -35,7 +35,7 @@ const xYTblKey= 'xyplots | tables';
 
 
 export const TriViewPanel= memo(( {showViewsSwitch=true, leftButtons, centerButtons, rightButtons} ) => {
-    const {landingPage,initLoadingMessage,apiHandlesExpanded=false}= useContext(AppPropertiesCtx);
+    const {emptyResultsPage,enableLandingPageTab,landingPage,initLoadingMessage,apiHandlesExpanded=false}= useContext(AppPropertiesCtx);
     const state= useStoreConnector(() => pick(getLayouInfo(), stateKeys));
     const {title, mode, showTables, showImages, showXyPlots, images={}, coverageSide=LEFT, initLoadCompleted} = state;
     const {expanded, standard=triViewKey, closeable} = mode ?? {};
@@ -47,7 +47,9 @@ export const TriViewPanel= memo(( {showViewsSwitch=true, leftButtons, centerButt
     const imagesWithCharts= currLayoutMode===tblXyKey || currLayoutMode===xYTblKey;
 
     if (initLoadingMessage && !initLoadCompleted) return (<AppInitLoadingMessage message={initLoadingMessage}/>);
-    if (!showImages && !showXyPlots && !showTables) return landingPage;
+    if (!showImages && !showXyPlots && !showTables) {
+        return emptyResultsPage && enableLandingPageTab ? emptyResultsPage : landingPage;
+    }
 
     if (expanded===LO_VIEW.images || (!imagesWithCharts && (showImages || coverageLeft)) ) {
         content.imagePlot = (<TriViewImageSection key='res-tri-img'

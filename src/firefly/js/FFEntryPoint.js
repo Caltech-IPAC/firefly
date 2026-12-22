@@ -9,7 +9,7 @@ import {getFireflyViewerWebApiCommands} from './api/webApiCommands/ViewerWebApiC
 import {getLcCommands} from './api/webApiCommands/LcWebApiCommands.js';
 import {getDatalinkUICommands} from './api/webApiCommands/DatalinkUICommands.js';
 import {getDefaultMOCList} from 'firefly/visualize/HiPSMocUtil.js';
-import APP_ICON from 'html/images/fftools-logo-offset-small-42x42.png';
+import APP_ICON from 'html/images/fftools-logo-offset-small-30x30.png';
 import {ROUTER} from 'firefly/templates/router/RouteHelper';
 import {alertviewer} from 'firefly/apps/alertviewer/alertviewer';
 
@@ -38,7 +38,8 @@ const pages = {
 const defProps = {
     appTitle: 'Firefly',
     initLoadingMessage: window?.firefly?.options?.initLoadingMessage,
-    appIcon: <img src={APP_ICON} style={{width:38}}/>
+    appIcon: <img src={APP_ICON} style={{width:30}}/>,
+    enableLandingPageTab: true,
 };
 
 let props = mergeObjectOnly(defProps, window?.firefly?.app ?? {});

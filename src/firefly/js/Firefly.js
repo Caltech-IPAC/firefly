@@ -4,20 +4,25 @@
  */
 
 import 'isomorphic-fetch';
+import {Button, Link, Stack} from '@mui/joy';
 import React from 'react';
 import {createRoot} from 'react-dom/client';
 import {set, defer, once, isArray} from 'lodash';
 import 'styles/global.css';
 
-import {APP_LOAD, dispatchAppOptions, dispatchConnectionStatus, dispatchUpdateAppData, getConnectionStatus} from './core/AppDataCntlr.js';
+import {
+    APP_LOAD, dispatchAppOptions, dispatchConnectionStatus, dispatchUpdateAppData, getConnectionStatus, getMenu
+} from './core/AppDataCntlr.js';
+import {LANDING_PAGE_ACTION} from './core/CoreConst';
 import {FireflyViewer} from './templates/fireflyviewer/FireflyViewer.js';
 import {FireflySlate} from './templates/fireflyslate/FireflySlate.jsx';
+import {LandingPage} from './templates/fireflyviewer/LandingPage';
 import {StandaloneFireflyLanding, StandaloneFireflyFooter} from './templates/fireflyviewer/StandaloneFireflyLanding.jsx';
 import {LcViewer} from './templates/lightcurve/LcViewer.jsx';
 import {HydraViewer} from './templates/hydra/HydraViewer.jsx';
 import {routeEntry, ROUTER} from './templates/router/RouteHelper.jsx';
 import {initApi} from './api/ApiBuild.js';
-import {dispatchUpdateLayoutInfo} from './core/LayoutCntlr.js';
+import {dispatchShowDropDown, dispatchUpdateLayoutInfo} from './core/LayoutCntlr.js';
 import {FireflyRoot} from './ui/FireflyRoot.jsx';
 import {SIAv2SearchPanel} from './ui/tap/SIASearchRootPanel';
 import {getSIAv2ServicesByName} from './ui/tap/SiaUtil';
@@ -119,11 +124,14 @@ const defAppProps = {
     showViewsSwitch: true,
     rightButtons: undefined,
     landingPage: <StandaloneFireflyLanding/>,
+    emptyResultsPage: <NoResultsPage/>,
     footer: <StandaloneFireflyFooter/>,
     fileDropEventAction: 'FileUploadDropDownCmd',
+    enableLandingPageTab: false,
 
     menu: [
         // archive searches category
+        {label:'', action: LANDING_PAGE_ACTION},
         {label:'Tables (TAP)', action: 'TAPSearch', primary: true, category: ARCHIVE},
         {label:'Images (SIAv2)', action: 'SIAv2Search', primary:true, category: ARCHIVE},
         {label:'Survey Maps (HiPS)', action: 'HiPSSearchPanel', primary: true, category:ARCHIVE},
@@ -548,4 +556,42 @@ function handleWebApi(webApiCommands, appProps, element, doAppRender) {
             logger.error('Unexpect status, can\'t handle web api: '+ status);
             break;
     }
+}
+
+function BackToDefault() {
+    const menu= getMenu()?.menuItems;
+    const menuLand = menu?.find((item) => item.landing)
+        || menu?.find((item) => item.action===LANDING_PAGE_ACTION);
+
+    const action= menuLand?.action || '';
+    const text= menuLand?.label || 'Home';
+
+    return (
+        <Stack direction='row' sx={{justifyContent: 'center'}}>
+            <Button level='title-md' underline='hover' onClick={() => dispatchShowDropDown({view: action})} >
+                {`Back to ${text} tab`}
+            </Button>
+        </Stack>
+    );
+}
+
+
+export function NoResultsPage() {
+   return (
+       <LandingPage
+           {...{
+               slotProps: {
+                   bgContainer: {sx: {flexGrow: 1, display: 'flex', alignItems: 'center'}},
+                   topSection: {
+                       title: 'No Results Yet',
+                       desc: 'Choose from options above. Images, tables and charts you load will appear here.',
+                   },
+                   bottomSection: {
+                       component: BackToDefault,
+                   },
+                   tabsMenuHint: {},
+                   bgMonitorHint: {},
+               }
+           }}/>
+   );
 }
