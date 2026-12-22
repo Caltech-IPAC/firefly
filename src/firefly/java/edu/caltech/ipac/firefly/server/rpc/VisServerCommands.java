@@ -6,6 +6,7 @@ package edu.caltech.ipac.firefly.server.rpc;
 import edu.caltech.ipac.firefly.core.Util;
 import edu.caltech.ipac.firefly.data.ServerParams;
 import edu.caltech.ipac.firefly.server.ServCommand;
+import edu.caltech.ipac.firefly.server.ServerContext;
 import edu.caltech.ipac.firefly.server.ServerCommandAccess;
 import edu.caltech.ipac.firefly.server.SrvParam;
 import edu.caltech.ipac.firefly.server.servlets.HiPSRetrieve;
@@ -21,6 +22,8 @@ import edu.caltech.ipac.firefly.visualize.Band;
 import edu.caltech.ipac.firefly.visualize.PlotState;
 import edu.caltech.ipac.firefly.visualize.WebPlotRequest;
 import edu.caltech.ipac.firefly.visualize.WebPlotResult;
+import edu.caltech.ipac.util.FileUtil;
+import edu.caltech.ipac.util.asdf.AsdfAccess;
 import edu.caltech.ipac.visualize.plot.ImagePt;
 import edu.caltech.ipac.visualize.plot.plotdata.FitsExtract;
 import jakarta.servlet.http.HttpServletRequest;
@@ -320,6 +323,50 @@ public class VisServerCommands {
         }
     }
 
+
+    /** The YAML tree of the ASDF file a plot was made from, without the binary data. */
+    public static class AsdfYamlCmd extends ServCommand {
+        private static final int MAX_YAML_SIZE = (int) (2 * FileUtil.MEG);
+
+        public String doCommand(SrvParam sp) throws Exception {
+            Band band= Band.parse(sp.getRequired(ServerParams.BAND));
+            // the working file is the converted FITS file
+            File asdfFile= CtxControl.getConfirmedOriginalFile(sp.getState(), band);
+            var yaml= AsdfAccess.readYaml(asdfFile, MAX_YAML_SIZE);
+
+            JSONObject data= new JSONObject();
+            data.put("yaml", yaml.text());
+            data.put("truncated", yaml.truncated());
+            JSONObject result= new JSONObject();
+            result.put("success", true);
+            result.put("data", data);
+            JSONArray resultAry= new JSONArray();
+            resultAry.add(result);
+            return resultAry.toJSONString();
+        }
+    }
+
+    /**
+     * The file a plot was made from, for the client to download: fetched again if it was removed from the server.
+     * For the state of a cropped plot this is the cropped file, its original and working file are the same.
+     * A cropped file can't be fetched again, the plot request only points to it.
+     */
+    public static class OriginalImageFileCmd extends ServCommand {
+
+        public String doCommand(SrvParam sp) throws Exception {
+            Band band= Band.parse(sp.getRequired(ServerParams.BAND));
+            File originalFile= CtxControl.getConfirmedOriginalFile(sp.getState(), band);
+
+            JSONObject data= new JSONObject();
+            data.put("file", ServerContext.replaceWithPrefix(originalFile));
+            JSONObject result= new JSONObject();
+            result.put("success", true);
+            result.put("data", data);
+            JSONArray resultAry= new JSONArray();
+            resultAry.add(result);
+            return resultAry.toJSONString();
+        }
+    }
 
     public static class DS9Region extends ServCommand {
         private static final String footprintKey = "${footprintDef}";

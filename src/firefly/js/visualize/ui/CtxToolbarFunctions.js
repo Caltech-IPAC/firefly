@@ -127,10 +127,13 @@ function tabulateStatics(wpResult, cc) {
 
         tblData[SSummary] = [
             [b.MEAN.desc, formatNumber(b.MEAN.value) + ' ' + b.MEAN.units],
-            [b.STDEV.desc, formatNumber(b.STDEV.value) + ' ' + b.STDEV.units],
-            [b.INTEGRATED_FLUX.desc,
-                formatNumber(b.INTEGRATED_FLUX.value) + ' ' + b.INTEGRATED_FLUX.units]
+            [b.STDEV.desc, formatNumber(b.STDEV.value) + ' ' + b.STDEV.units]
         ];
+        // pixel area is 0 when the image has no pixel scale (e.g. no WCS), integrated flux is meaningless then
+        if (b.PIXEL_AREA?.value !== 0) {
+            tblData[SSummary].push([b.INTEGRATED_FLUX.desc,
+                formatNumber(b.INTEGRATED_FLUX.value) + ' ' + b.INTEGRATED_FLUX.units]);
+        }
 
         tblData[STable] = [{'cells': ['', 'Position', 'Value']}];
 
@@ -148,9 +151,14 @@ function tabulateStatics(wpResult, cc) {
             // item location
             const ipt = parseImagePt(item.ip);
             const wpt = cc.getWorldCoords(ipt);
-            const hmsRA = CoordUtil.convertLonToString(wpt.getLon(), wpt.getCoordSys());
-            const hmsDec = CoordUtil.convertLatToString(wpt.getLat(), wpt.getCoordSys());
-            statsRow.push(`RA: ${hmsRA}\nDEC: ${hmsDec}`);
+            if (wpt) {
+                const hmsRA = CoordUtil.convertLonToString(wpt.getLon(), wpt.getCoordSys());
+                const hmsDec = CoordUtil.convertLatToString(wpt.getLat(), wpt.getCoordSys());
+                statsRow.push(`RA: ${hmsRA}\nDEC: ${hmsDec}`);
+            } else { // no WCS, show the same FITS image pixel as the mouse readout
+                const fitsPt = cc.getFitsStandardImagePtFromInternal(ipt);
+                statsRow.push(`Image Pixel:\n${fitsPt.x.toFixed(1)}, ${fitsPt.y.toFixed(1)}`);
+            }
 
             // item value
             if (item.value === null || item.value === undefined) {
@@ -159,7 +167,8 @@ function tabulateStatics(wpResult, cc) {
                 statsRow.push(`${formatNumber(item.value)} ${item.units}`);
             }
 
-            tblData[STable].push({'cells': statsRow, 'worldPt': wpt});
+            // without WCS, the image point is used to mark the position on hover
+            tblData[STable].push({'cells': statsRow, 'worldPt': wpt ?? ipt});
         }
         return tblData;
     }

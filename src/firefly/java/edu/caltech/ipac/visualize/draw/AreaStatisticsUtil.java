@@ -157,7 +157,7 @@ public class AreaStatisticsUtil {
         double minimumFlux = Double.MAX_VALUE;
         double maximumX = 0d;
         double maximumY = 0d;
-        double maximumFlux = Double.MIN_VALUE;
+        double maximumFlux = -Double.MAX_VALUE; // most negative finite value
         double flux;
         double nPixels = 0d;
         double fluxSum = 0d;
