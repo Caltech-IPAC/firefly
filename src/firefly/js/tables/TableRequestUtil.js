@@ -2,9 +2,10 @@
  * License information at https://github.com/Caltech-IPAC/firefly/blob/master/License.txt
  */
 
-import {set, unset, cloneDeep, omit, omitBy, isNil, pickBy, uniqueId, merge} from 'lodash';
+import {set, unset, cloneDeep, omit, omitBy, isNil, uniqueId, merge} from 'lodash';
 
 import {getTblById, uniqueTblId} from './TableUtil.js';
+import {buildFileRequest, buildTblRequest} from './TableRequestBuilders.js';
 import {SelectInfo} from './SelectInfo.js';
 import {ServerParams} from '../data/ServerParams.js';
 import {WS_HOME} from '../visualize/WorkspaceCntlr.js';
@@ -28,15 +29,8 @@ export {MAX_ROW, META} from './TableConst.js';
  * @func  makeTblRequest
  * @memberof firefly.util.table
  */
-export function makeTblRequest(id, title, params={}, options={}) {
-    title = title ?? id;
-    const tbl_id = options.tbl_id || uniqueTblId();
-    const META_INFO = cloneDeep({...options.META_INFO, title, tbl_id});
-    options = omit(options, 'tbl_id');
-    if (params.META_INFO) {     // if META_INFO is provided as params, merge it with the options.META_INFO
-        merge(META_INFO, params.META_INFO);
-    }
-    return omitBy(Object.assign({startIdx: 0}, options, params, {META_INFO, tbl_id, id}), isNil);
+export function makeTblRequest(id, title, params, options) {
+    return buildTblRequest(uniqueTblId, id, title, params, options);
 }
 
 /**
@@ -51,13 +45,8 @@ export function makeTblRequest(id, title, params={}, options={}) {
  * @func makeFileRequest
  * @memberof firefly.util.table
  */
-export function makeFileRequest(title, source, alt_source, options={}) {
-    const id = 'IpacTableFromSource';
-    title = title ?? source;
-    const tbl_id = options.tbl_id || uniqueTblId();
-    options = omit(options, 'tbl_id');
-    var META_INFO = pickBy(Object.assign(options.META_INFO || {}, {title, tbl_id}));
-    return omitBy(Object.assign({startIdx: 0}, options, {source, alt_source, META_INFO, tbl_id, id}), isNil);
+export function makeFileRequest(title, source, alt_source, options) {
+    return buildFileRequest(uniqueTblId, title, source, alt_source, options);
 }
 
 /**

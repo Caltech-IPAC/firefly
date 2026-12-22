@@ -199,7 +199,7 @@ div.rootStyle img {
     background-clip: padding-box;
 
     /* allows consumer to control resizer styling for all the style definitions below */
-    --resizer-color: var(--joy-palette-neutral-outlinedDisabledColor);
+    --resizer-color: var(--split-pane-resizer-color);    /* set by FireflyRoot.jsx */
     --resizer-border-size: 2px;
     --resizer-hover-line-size: 2px;
     --resizer-border-style: solid;
@@ -510,21 +510,13 @@ div.rootStyle img {
     flex-grow: 1;
 }
 
-[data-joy-color-scheme="dark"] img.old-ff-icon-img {
-    filter: invert(1);
-}
-
 #app img {
     -webkit-user-drag: none;
 }
 
 /*------------------- generic-browser scrollbars ---------------------*/
 /* from https://developer.chrome.com/docs/css-ui/scrollbar-styling */
-:root {
-    --scrollbar-color-thumb: var(--joy-palette-neutral-softActiveBg);
-    --scrollbar-color-track: var(--joy-palette-background-surface);
-    --scrollbar-color-thumb-active: var(--joy-palette-neutral-softDisabledColor); /* one shade darker than softActiveBg */
-}
+/* FireflyRoot.jsx sets the --scrollbar-color-* variables from the theme */
 
 /* Modern browsers with `scrollbar-*` support */
 @supports (scrollbar-width: auto) {

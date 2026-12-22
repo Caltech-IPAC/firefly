@@ -3,15 +3,19 @@ import { TableGroup, dispatchTableSearch, makeFileRequest } from '../../src/tabl
 import {EventLog} from '../helpers.jsx';
 
 const EXAMPLE_CODE = `\
-import { TableGroup, dispatchTableSearch, makeFileRequest } from '@ipac/firefly-components';
+import { useEffect } from 'react';
+import { useFirefly } from '@ipac/firefly-components';
+import { TableGroup, dispatchTableSearch, makeFileRequest } from '@ipac/firefly-components/tables';
 
 () => {
+    const { ready } = useFirefly();
     useEffect(() => {
+        if (!ready) return;
         const tblUrl = 'https://web.ipac.caltech.edu/staff/roby/demo/WiseDemoTable.tbl';
-        dispatchTableSearch(makeFileRequest('Table 1', tblUrl));
-        dispatchTableSearch(makeFileRequest('Table 2', tblUrl));
-    }, []);
-    return <TableGroup height: 400 />
+        dispatchTableSearch(makeFileRequest('Table 1', tblUrl, null, { tbl_id: 'table-1' }));
+        dispatchTableSearch(makeFileRequest('Table 2', tblUrl, null, { tbl_id: 'table-2' }));
+    }, [ready]);
+    return <TableGroup sx={{ height: 400 }} />;
 }
 `;
 

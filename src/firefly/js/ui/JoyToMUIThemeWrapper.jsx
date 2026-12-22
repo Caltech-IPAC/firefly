@@ -4,8 +4,9 @@ import {THEME_ID as MATERIAL_THEME_ID,
     Experimental_CssVarsProvider as MaterialCssVarsProvider,
     useColorScheme as useMaterialColorScheme
 } from '@mui/material/styles';
-import {CssVarsProvider as JoyCssVarsProvider} from '@mui/joy/styles';
+import {CssVarsProvider as JoyCssVarsProvider, extendTheme as joyExtendTheme} from '@mui/joy/styles';
 import {useTheme} from '@mui/material';
+import {getPageNames} from './FireflyRoot.jsx';
 
 
 /**
@@ -22,10 +23,13 @@ export function JoyToMUIThemeWrapper({children}) {
     const joyTheme = useTheme();
     const joyMode = joyTheme.palette.mode;
     const joyPrimaryPalette = joyTheme.palette.primary;
+    const material = getPageNames('firefly-mui');
+    const joy = getPageNames();
 
     // Override the default MUI appearance of wrapped component (esp font, color, etc.) with JoyUI theme
     // Note: MUI and JoyUI theme objects are not identical by design, so following doesn't cover all the cases
     const materialTheme = materialExtendTheme({
+        ...material.themeNames,
         typography: {
             fontFamily: joyTheme.fontFamily.body
         },
@@ -42,8 +46,8 @@ export function JoyToMUIThemeWrapper({children}) {
     });
 
     return (
-        <MaterialCssVarsProvider theme={{ [MATERIAL_THEME_ID]: materialTheme }}>
-            <JoyCssVarsProvider>
+        <MaterialCssVarsProvider theme={{ [MATERIAL_THEME_ID]: materialTheme }} {...material.providerNames}>
+            <JoyCssVarsProvider theme={joyExtendTheme(joy.themeNames)} {...joy.providerNames}>
                 <SyncThemeMode mode={joyMode} />
                 {children}
             </JoyCssVarsProvider>
@@ -64,7 +68,7 @@ const SyncThemeMode = ({ mode }) => {
 
 // MUI doesn't allow CSS var() str for color, so convert that to hex color str
 function varColorStrToHex(theme, colorStr, defaultHex) {
-    const regex = /^var\(--joy-palette-(.+?)-(\d+), #([0-9a-fA-F]{6})\)$/;
+    const regex = /^var\(--\w+-palette-(.+?)-(\d+), #([0-9a-fA-F]{6})\)$/;
     const match = colorStr.match(regex);
 
     if (match) {

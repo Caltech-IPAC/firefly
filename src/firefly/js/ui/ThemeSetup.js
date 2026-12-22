@@ -1,3 +1,6 @@
+/** The class of FireflyRoot's element. The component library limits global.css to it (component-library/vite.config.js). */
+export const ROOT_CLASS = 'firefly-root';
+
 /**
  * Returns the overrides portion of JoyUI's theme.
  * This will be used to extend(extendTheme) JoyUI's default theme.
@@ -62,8 +65,20 @@ export function defaultTheme() {
                     color: 'neutral'
                 },
             },
+            // MUI attaches the popups of these four components to <body>, outside FireflyRoot's element. In the
+            // component library, global.css reaches them only if they have ROOT_CLASS themselves.
+            JoyMenu: {
+                defaultProps: {className: ROOT_CLASS}
+            },
+            JoySelect: {
+                defaultProps: {slotProps: {listbox: {className: ROOT_CLASS}}}
+            },
+            JoyAutocomplete: {
+                defaultProps: {slotProps: {listbox: {className: ROOT_CLASS}}}
+            },
             JoyTooltip: {
                 defaultProps: {
+                    slotProps: {root: {className: ROOT_CLASS}},
                     disableInteractive: true,
                     variant:'soft',
                     enterDelay:1500,

@@ -1,22 +1,17 @@
 export { initFirefly }          from './src/init.js';
 
-// ─── Theme ────────────────────────────────────────────────────────────────────
-
-export { JoyToMUIThemeWrapper } from '../src/firefly/js/ui/JoyToMUIThemeWrapper.jsx';
-export { defaultTheme }         from '../src/firefly/js/ui/ThemeSetup.js';
-
 // ─── FieldGroup (Redux-connected form context) ───────────────────────────────
 
 export { FieldGroup, FieldGroupCtx,
          ForceFieldGroupValid }                                 from '../src/firefly/js/ui/FieldGroup.jsx';
 export { useFieldGroupConnector }                               from '../src/firefly/js/ui/FieldGroupConnector.jsx';
+export { validateFieldGroup, getFieldGroupResults }             from '../src/firefly/js/fieldGroup/FieldGroupUtils.js';
 
 // ─── Text inputs ─────────────────────────────────────────────────────────────
 
 export { InputField, InputFieldActOn,
          RequiredFieldMsg }                                     from '../src/firefly/js/ui/InputField.jsx';
-export { InputFieldView,
-         inputFieldTooltipProps, inputFieldValue }              from '../src/firefly/js/ui/InputFieldView.jsx';
+export { InputFieldView }                                       from '../src/firefly/js/ui/InputFieldView.jsx';
 export { InputAreaFieldView }                                   from '../src/firefly/js/ui/InputAreaFieldView.jsx';
 export { ValidationField }                                      from '../src/firefly/js/ui/ValidationField.jsx';
 

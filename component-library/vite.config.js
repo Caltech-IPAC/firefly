@@ -6,11 +6,12 @@ import { defineConfig } from 'vite';
 // Exported so .storybook/main.js can import it directly.
 export const root = fileURLToPath(new URL('..', import.meta.url));
 
+// Firefly build properties that Gradle passes in the environment as FF___<key>, e.g. `help.base.url`.
 function getGradleProps() {
     return Object.fromEntries(
         Object.keys(process.env)
             .filter((k) => k.startsWith('FF___'))
-            .map((k) => [k.slice(5).replace(/___/g, '.'), JSON.stringify(process.env[k])])
+            .map((k) => [k.slice(5).replace(/___/g, '.'), process.env[k]])
     );
 }
 
@@ -61,9 +62,32 @@ export const jsJsxPlugin = {
     },
 };
 
+// Firefly's global.css is written for a page that Firefly owns. In a host app it must style Firefly's components
+// only, so every rule is limited to SCOPE, the class of FireflyRoot (src/firefly/js/ui/FireflyRoot.jsx).
+// :where() adds no specificity, so a host app overrides these rules as easily as it would override the originals.
+const SCOPE = ':where(.firefly-root)';
+
+export const scopeGlobalCss = {
+    postcssPlugin: 'firefly-scope-global-css',
+    Once(css) {
+        if (!css.source.input.file?.endsWith('/css/global.css')) return;
+        css.walkAtRules(/keyframes$/, (rule) => { rule.params = `firefly-${rule.params}`; });
+        css.walkDecls('animation-name', (decl) => { decl.value = `firefly-${decl.value}`; });
+        css.walkRules((rule) => {
+            if (/keyframes$/.test(rule.parent.name)) return;
+            rule.selectors = rule.selectors.map((selector) => {
+                if (/^(:root|body)/.test(selector)) return selector.replace(/^(:root|body)/, SCOPE);
+                return `${SCOPE} ${selector}`;
+            });
+        });
+    },
+};
+
 // Shared Vite config merged into both the library build and Storybook.
 export const sharedConfig = {
     resolve: {
+        // Firefly's source finds lodash in the repo's node_modules and the library's in component-library/node_modules.
+        dedupe: ['lodash'],
         alias: [
             // Redirect MUI icon imports to the /esm/ subpath at resolve time so
             // rolldown never CJS-wraps them (avoids the isNodeMode=1 TDZ bug).
@@ -90,11 +114,11 @@ export const sharedConfig = {
         // Bundled CJS packages (redux, redux-saga) reference the Node.js
         // `global` object; map it to the standard browser equivalent.
         global: 'globalThis',
-        // Build-time constants read by Firefly's WebUtil.js at runtime.
+        // Build-time constants read by Firefly's WebUtil.js at runtime. Vite turns this object into JSON.
         __PROPS__: {
-            BUILD_ENV:           JSON.stringify(process.env.BUILD_ENV ?? 'dev'),
-            SCRIPT_NAME:         JSON.stringify([]),
-            MODULE_NAME:         JSON.stringify('firefly-components'),
+            BUILD_ENV:           process.env.BUILD_ENV ?? 'dev',
+            SCRIPT_NAME:         [],
+            MODULE_NAME:         'firefly-components',
             MIN_SAFARI_VERSION:  '17',
             MIN_CHROME_VERSION:  '130',
             MIN_FIREFOX_VERSION: '134',
@@ -148,16 +172,19 @@ export default defineConfig(({ command }) => ({
         }),
     ],
     ...sharedConfig,
+    css: { postcss: { plugins: [scopeGlobalCss] } },
 
     // Library build — skipped when Storybook runs the Vite dev server.
     ...(command === 'build' && {
         build: {
             lib: {
+                // The entry points are safe to import on a host app's server. They load Firefly in the browser through
+                // a dynamic import of src/browser.js, which becomes its own chunk.
                 entry: {
-                    index:  fileURLToPath(new URL('index.js', import.meta.url)),
-                    tables: fileURLToPath(new URL('src/tables/index.js', import.meta.url)),
-                    charts: fileURLToPath(new URL('src/charts/index.js', import.meta.url)),
-                    images: fileURLToPath(new URL('src/images/index.js', import.meta.url)),
+                    index:   fileURLToPath(new URL('src/entry/index.js', import.meta.url)),
+                    tables:  fileURLToPath(new URL('src/entry/tables.js', import.meta.url)),
+                    charts:  fileURLToPath(new URL('src/entry/charts.js', import.meta.url)),
+                    images:  fileURLToPath(new URL('src/entry/images.js', import.meta.url)),
                 },
                 formats:  ['es', 'cjs'],
                 fileName: (format, entry) => `${entry}.${format === 'es' ? 'js' : 'cjs'}`,
@@ -169,9 +196,6 @@ export default defineConfig(({ command }) => ({
                     // peerDependencies in package.json; the consumer installs them.
                     /^react(\/|$)/,
                     /^react-dom(\/|$)/,
-                    /^@mui\//,
-                    /^@emotion\//,
-                    /^moment$/,
 
                     // ── dependencies ─────────────────────────────────────────
                     // Auto-installed when the consumer runs yarn/npm install.
@@ -181,11 +205,12 @@ export default defineConfig(({ command }) => ({
                     'dompurify',
                     'fixed-data-table-2',
                     'immutability-helper',
-                    'lodash',
-                    /^lodash\//,
                     'md5',
+                    /^moment$/,
                     'prop-types',
                     'shallowequal',
+
+                    // lodash is bundled
 
                     // redux / redux-saga / redux-thunk stay BUNDLED.
                     // They are Firefly's internal state machinery and their
@@ -193,6 +218,9 @@ export default defineConfig(({ command }) => ({
                 ],
                 output: {
                     assetFileNames: 'firefly-components.[ext]',
+                    // Marks every chunk as client code for React Server Components hosts (e.g. Next.js), so a
+                    // server component can render <FireflyProvider> without its own 'use client' wrapper.
+                    banner: "'use client';",
                 },
             },
         },

@@ -162,6 +162,7 @@ const defFireflyOptions = {
         customized: undefined,          // a function that returns a customized theme
         colorMode: undefined,           // can be 'dark' or 'light'.  When not specified(default), it will use device's settings.
     },
+    embedded: false,                    // true when Firefly's components are part of another app's page (the component library)
     MenuItemKeys: {},
     imageTabs: undefined,
     irsaCatalogFilter: undefined,

@@ -138,7 +138,8 @@ function adjustLayout(layout={}, theme) {
     set(layout, 'margin.b', hasOppositeX ? MIN_MARGIN_PX: X_TICKLBL_PX);
     set(layout, 'margin.t', hasOppositeX ? X_TICKLBL_PX: MIN_MARGIN_PX + (hasTitle ? TITLE_PX: 0));
 
-    const getColorStr = (cssVarStr) => cssVarStr?.split(',')[1].slice(0,-1);  // plotly will only take a color string
+    // plotly will only take a color string: use the fallback color of 'var(--name, color)', and any other value as it is
+    const getColorStr = (color) => color?.match(/^var\([^,]+,(.+)\)$/)?.[1].trim() ?? color;
 
     // make background same as app's background color
     const bgSurface = getColorStr(theme?.palette?.background?.surface);

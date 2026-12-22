@@ -3,7 +3,7 @@
  */
 
 import React, {useCallback, useEffect, useRef} from 'react';
-import {Box, Typography} from '@mui/joy';
+import {Box, Typography, useTheme} from '@mui/joy';
 import {arrayOf, array, bool, func, instanceOf, number, object, objectOf, shape, string} from 'prop-types';
 import {Column, Table} from 'fixed-data-table-2';
 import {wrapResizeMonitor} from '../../ui/ResizeMonitor';
@@ -17,7 +17,7 @@ import {
 import {SelectInfo} from '../SelectInfo.js';
 import {FilterInfo} from '../FilterInfo.js';
 import {SortInfo} from '../SortInfo.js';
-import {calcHeaderHeight, CellWrapper, FixedCellWrapper, getPxWidth, HeaderCell, headerStyle, makeDefaultRenderer, SelectableCell, SelectableHeader} from './TableRenderer.js';
+import {calcHeaderHeight, CellWrapper, FixedCellWrapper, getPxWidth, HeaderCell, makeDefaultRenderer, SelectableCell, SelectableHeader} from './TableRenderer.js';
 import {useStoreConnector} from '../../ui/SimpleComponent.jsx';
 import {dispatchTableUiUpdate, TBL_UI_UPDATE} from '../TablesCntlr.js';
 import {Logger} from '../../util/Logger.js';
@@ -117,6 +117,7 @@ const BasicTableViewInternal = React.memo(({ selectable:selectableIn= false, sho
     const {tbl_id, columnWidths, scrollLeft=0, scrollTop=0, triggeredBy, showTypes=false, showFilters=false, showSelectRowFilter,
             showUnits=false, filterInfo, selectable, sortInfo, textView} = uiStates;
     const tableRef = useRef();
+    const {vars} = useTheme();
 
     useEffect( () => {
         if (!isEmpty(columns)) {
@@ -164,9 +165,9 @@ const BasicTableViewInternal = React.memo(({ selectable:selectableIn= false, sho
                 // set 1st (only visible) column's width to table's width minus scrollbar's width (15px)
                 changes.columnWidths = [calcWidth, ...Array(columns.length - 1).fill(0)];
             } else if(columnWidths?.length !== columns.length) {
-                changes.columnWidths = columnWidthsInPixel(columns, data);
+                changes.columnWidths = columnWidthsInPixel(columns, data, vars);
             } else if (columnWidths.some?.((w) => w < 0)) {       // at least one column needs width calc
-                changes.columnWidths = columnWidths.map((w, idx) => w >0 ? w : colWidthInPixel( getColMaxVal(columns[idx], idx,data), columns[idx]));
+                changes.columnWidths = columnWidths.map((w, idx) => w >0 ? w : colWidthInPixel( getColMaxVal(columns[idx], idx, data), columns[idx], vars));
             }
         }
         if (adjScrollTop !== scrollTop)     changes.scrollTop = adjScrollTop;
@@ -407,19 +408,19 @@ function correctScrollLeftIfNeeded(maxScrollWidth, scrollLeft, width, triggeredB
     return scrollLeft;
 }
 
-function columnWidthsInPixel(columns, data, minWidth) {
+function columnWidthsInPixel(columns, data, vars) {
 
     const maxVals = getColMaxValues(columns, data, {maxColWidth: 100, maxAryWidth: 30});
-    return maxVals.map((text, idx) => colWidthInPixel(text, columns[idx]), minWidth);
+    return maxVals.map((text, idx) => colWidthInPixel(text, columns[idx], vars));
 }
 
-function colWidthInPixel(text, col, minWidth=45, paddings=8) {
+function colWidthInPixel(text, col, vars, minWidth = 45, paddings = 8) {
     const pxWidth = getColPxWidth(col);
     if (pxWidth) return pxWidth;
     const header = col.label || col.name;
-    const style = header === text ? headerStyle : {fontSize:12};
+    const style = header === text ? {fontWeight: vars.fontWeight.md} : {fontSize: 12};
     text = text.replace(/[^a-zA-Z0-9]/g, 'O');    // some non-alphanum values can be very narrow.  use 'O' in place of them.
-    const pxNum =  getPxWidth({text, ...style}) + paddings;
+    const pxNum =  getPxWidth({text, fontFamily: vars.fontFamily.body, ...style}) + paddings;
     return pxNum < minWidth ? minWidth : pxNum;
 }
 
