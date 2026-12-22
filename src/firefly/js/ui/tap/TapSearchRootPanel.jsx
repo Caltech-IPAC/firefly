@@ -90,9 +90,8 @@ export function validateAutoSearch(fields, initArgs, tapBrowserState) {
 //----------
 
 /**
- * The TAP service options, kept current as the user adds or deletes services (stored as a preference).
- * The options are built from the subscribed values rather than read from the store inside the memo,
- * so the React Compiler can't compute them only once.
+ * The TAP service options: the app's services plus the ones the user added (stored as a preference).
+ * useStoreConnector re-renders when either changes, so the list is always current.
  * @return {Array.<Object>}
  */
 function useTapServiceOptions() {
@@ -176,8 +175,8 @@ function TapSearchPanelImpl({initArgs= {}, titleOn=true, lockService=false, lock
         u && u!==serviceUrl && setServiceUrl(u);
     }, [initArgs?.searchParams?.serviceUrl]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    // searchFromAPIOnce only matters if the urlApi.execute is true. The search needs both the fields and the panels'
-    // constraint fragments, which panels publish from an effect after the fields change, so check on both changes
+    // Only matters when urlApi.execute is true. The search needs the fields and the panels' constraints,
+    // which panels add in an effect after the fields change, so check after both.
     const checkAutoSearch= (fields) => searchFromAPIOnce(
         () => validateAutoSearch(fields,initArgs,getTapBrowserState()),
         () => setTimeout(() => clickFuncRef.clickFunc?.(), 5),
@@ -199,10 +198,9 @@ function TapSearchPanelImpl({initArgs= {}, titleOn=true, lockService=false, lock
                 setConstraintFragment: (key,value) => {
                     const fragments= getTapBrowserState().constraintFragments;
                     value ? fragments.set(key,value) : fragments.delete(key);
-                    // panels keep this function from an earlier render, so don't compare against doingUpload here;
-                    // React skips the update when the value is unchanged
+                    // panels can hold this function from an earlier render, so always set it; React ignores an unchanged value
                     setDoingUpload(isTapUpload(getTapBrowserState()));
-                    checkAutoSearch();
+                    if (value) checkAutoSearch(); // not on removal: closing panels could make a blocked search look valid
                 },
                 doingUpload,
     };

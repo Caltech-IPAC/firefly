@@ -393,8 +393,9 @@ const Header = function({
     boxSizeXKey, boxSizeYKey, boxRotationKey
 }) {
     const {groupKey} = useContext(FieldGroupCtx);
-    const fields= useFieldGroupRerender([targetKey,sizeKey,polygonKey,searchTypeKey, searchTypeToggleOptions, boxSizeXKey, boxSizeYKey, boxRotationKey]);
-    // getFieldGroupResults reads the store: referencing fields makes it recompute when they change (React Compiler)
+    // no field list: the summary also shows uploadInfo, and an app's getSearchType may read any field
+    const fields= useFieldGroupRerender();
+    // getFieldGroupResults reads the store, so depend on fields to recompute when one changes
     const reqObj = useMemo(() => fields && getFieldGroupResults(groupKey,true), [fields, groupKey]);
 
     return (

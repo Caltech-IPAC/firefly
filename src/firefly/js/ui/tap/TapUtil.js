@@ -545,9 +545,8 @@ export function getTableNameAlias(tableName) {
 }
 
 /**
- * Drop the user entered services that are already in the list. A saved user entry can match a listed service when the
- * service was made a default later, or when it was entered in another app on the same host (they share preferences).
- * It would show twice, and its row would show the listed service, with no button to delete it.
+ * Drop user services that are already in the list, so none shows twice. A user's URL can match a listed service
+ * if it became a default later, or was added in another app on the same host (they share preferences).
  * @param {Array.<TapService>} userServices
  * @param {Array.<TapService>} listedServices
  * @return {Array.<TapService>}
@@ -607,7 +606,7 @@ export function addUserService(serviceUrl) {
 
     const maxNum = usedNumAry?.length ? Math.max(...usedNumAry) : 0;
     const label= userServices.every( (s) => s.label!==baseName) ? baseName : baseName + ` - ${maxNum + 1}`;
-    // a new array, not a push onto the stored one, so the store change is seen and the service list updates
+    // store a new array: the service list only updates when the preference is a different array
     dispatchAddPreference(USER_SERVICE_PREFS,
         [...userServices, { label, serviceId:label.replaceAll(/\s/g,''), value: serviceUrl, userAdded: true}]);
 }
@@ -722,8 +721,10 @@ export const getServiceHiPS= (serviceUrl) => getTapServiceByURL(serviceUrl)?.hip
 
 
 /**
+ * The TAP services as list box options.
  * @param {Object} [tapOptions] - see getTapServices
  * @param {Array.<TapService>} [userServices] - see getTapServices
+ * @return {Array.<Object>}
  */
 export const getTapServiceOptions= (tapOptions, userServices) =>
     getTapServices(tapOptions, userServices)

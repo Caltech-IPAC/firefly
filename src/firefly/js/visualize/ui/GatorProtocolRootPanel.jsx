@@ -28,9 +28,8 @@ export function GatorProtocolRootPanel({initArgs= {}, titleOn=false, title,
 
 
 /**
- * The Gator Protocol services, kept current as the user adds or deletes services (stored as a preference).
- * The services are built from the subscribed values rather than read from the store inside the memo,
- * so the React Compiler can't compute them only once.
+ * The Gator Protocol services: the app's services plus the ones the user added (stored as a preference).
+ * useStoreConnector re-renders when either changes, so the list is always current.
  * @return {Array.<Object>}
  */
 function useGatorProtoServices() {
@@ -64,7 +63,6 @@ function GatorProtocolPanelImpl({initArgs, lockedServiceUrl, lockedServiceName, 
         const serviceUrl= selectedOption?.value;
         setServiceUrl(serviceUrl);
     };
-    // from the subscribed list, so a service the user just added is found
     const service= serviceUrl ? gpServices.find(({value}) => value===serviceUrl) : undefined;
     const searchOptionsMask= serviceUrl ?
         (service?.searchOptionsMask ?? getAppOptions()?.gatorProtocol?.searchOptionsMask) : undefined;

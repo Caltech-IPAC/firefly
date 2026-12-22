@@ -193,7 +193,7 @@ export function ObsCoreSearch({sx, cols, obsCoreMetadataModel, serviceId,
     const apiTurnOn= Boolean(obsCoreCalibrationLevel || obsCoreTypeSelection || obsCoreInstrumentName || obsCoreCollection || obsCoreSubType);
 
 
-    const fields= useFieldGroupRerender([...fldListAry, ...collapsibleCheckHeaderKeys]); // force rerender on any change
+    const fields= useFieldGroupRerender([...fldListAry, ...collapsibleCheckHeaderKeys]); // current values; re-renders when any of them changes
     const {panelActive, setPanelActive, setPanelOpen}= useCheckHeaderPanel(checkHeaderCtl);
 
     useFieldGroupWatch(fldListAry,

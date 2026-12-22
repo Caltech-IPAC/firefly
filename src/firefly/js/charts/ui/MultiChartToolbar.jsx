@@ -27,12 +27,13 @@ export function MultiChartToolbarStandard({viewerId, chartId, tbl_group, expanda
 
 
     const {jsApi=false}= useContext(AppPropertiesCtx);
+    const showSpectralLines= useStoreConnector(() => isSpectrum(chartId), [chartId]);
     return (
         <Sheet variant={toolbarVariant}>
             <Stack direction='row' justifyContent='space-between'>
                 <Stack direction='row'>
                     {!jsApi && showAddChart && <AddBtn/>}
-                    {isSpectrum(chartId) && <SpectralLinesBtn/>}
+                    {showSpectralLines && <SpectralLinesBtn/>}
                 </Stack>
                 <MultiChartStd {...{viewerId, layoutType, activeItemId}}/>
                 <ChartToolbar {...{chartId, tbl_group, viewerId, expandable, expandedMode}}/>
@@ -58,6 +59,7 @@ export function MultiChartToolbarExpanded({viewerId, chartId, tbl_group, expanda
                                               toolbarVariant, layoutType, activeItemId, showAddChart}) {
 
     const {jsApi=false}= useContext(AppPropertiesCtx);
+    const showSpectralLines= useStoreConnector(() => isSpectrum(chartId), [chartId]);
     layoutType = layoutType || getLayoutType(getMultiViewRoot(), viewerId);
     activeItemId = activeItemId || getViewer(getMultiViewRoot(), viewerId)?.customData?.activeItemId;
 
@@ -67,7 +69,7 @@ export function MultiChartToolbarExpanded({viewerId, chartId, tbl_group, expanda
                 <Stack direction='row' spacing={1}>
                     {closeable && <CloseButton onClick={() => closeExpandedChart(viewerId)}/>}
                     {!jsApi && showAddChart && <AddBtn/>}
-                    {isSpectrum(chartId) && <SpectralLinesBtn/>}
+                    {showSpectralLines && <SpectralLinesBtn/>}
                 </Stack>
                 <MultiChartExt {...{viewerId, layoutType, activeItemId}}/>
                 <ChartToolbar {...{chartId, tbl_group, expandable, expandedMode, viewerId}}/>
@@ -130,6 +132,8 @@ const MultiChartExt = ({viewerId, layoutType, activeItemId}) => {
     // item list and single/grid highlight went stale after a chart was deleted or the layout switched
     const viewer = useStoreConnector(() => getViewer(getMultiViewRoot(), viewerId), [viewerId]);
     const viewerItemIds = viewer?.itemIdAry ?? [];
+    // useStoreConnector re-renders when a title changes, so the heading and paging labels stay current
+    const chartTitles = useStoreConnector(() => getChartTitles(viewerId), [viewerId]);
 
     if (viewerItemIds.length < 2) {
         return null;
@@ -144,7 +148,7 @@ const MultiChartExt = ({viewerId, layoutType, activeItemId}) => {
                }}
         >
             <Typography level='h4' whiteSpace='nowrap' sx={{pr:1}}>
-                {layoutType==='single' ? getChartTitle(activeItemId, viewerItemIds) : 'Tiled View'}
+                {layoutType==='single' ? chartTitles[activeItemId] : 'Tiled View'}
             </Typography>
             <Stack direction='row' sx={{whiteSpace:'nowrap'}}>
                 <Stack direction='row'>
@@ -164,13 +168,22 @@ const MultiChartExt = ({viewerId, layoutType, activeItemId}) => {
                         viewerItemIds={viewerItemIds}
                         activeItemId={activeItemId}
                         isPagingMode={layoutType==='single'}
-                        getItemTitle={(itemId) => getChartTitle(itemId, viewerItemIds)}
+                        getItemTitle={(itemId) => chartTitles[itemId] ?? ''}
                         onActiveItemChange={(itemId) => dispatchUpdateCustom(viewerId, {activeItemId: itemId})}
                     />
                 </Stack>
             </Stack>
         </Sheet>
     );
+};
+
+/**
+ * @param {string} viewerId
+ * @return {Object.<string,string>} the title of each chart in the viewer, keyed by chart id
+ */
+const getChartTitles = (viewerId) => {
+    const viewerItemIds = getViewerItemIds(getMultiViewRoot(), viewerId);
+    return Object.fromEntries(viewerItemIds.map((chartId) => [chartId, getChartTitle(chartId, viewerItemIds)]));
 };
 
 const getChartTitle = (chartId, viewerItemIds) => {

@@ -136,7 +136,7 @@ export function detachSelectAreaRelatedLayers(pv, allPlots = true, selectId = Se
 const image24x24={width:24, height:24};
 
 export const SelectAreaButton= ({pv:plotView,tip,visible=true,modalEndInfo,imageStyle= image24x24, style, text, color, variant}) => {
-    // subscribed: the selected shape's icon is read from the store, which the React Compiler would cache
+    // useStoreConnector re-renders when the selected shape changes, so the icon matches it
     const iconOn= useStoreConnector(() => getSelectedAreaIcon());
     return (
         <SimpleLayerOnOffButton {...{plotView, typeId:SelectArea.TYPE_ID, style, text, color, variant,

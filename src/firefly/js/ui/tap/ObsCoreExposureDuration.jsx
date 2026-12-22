@@ -122,7 +122,7 @@ const fldListAry= ['exposureSinceValue', 'exposureLengthMin', 'exposureLengthMax
 
 export function ExposureDurationSearch({initArgs, slotProps,useSIAv2, showLengthInput=true, tableName}) {
     const {doingUpload=false}= useContext(ConstraintContext);
-    const fields= useFieldGroupRerender([...fldListAry, ...collapsibleCheckHeaderKeys] ); // force rerender on any change
+    const fields= useFieldGroupRerender([...fldListAry, ...collapsibleCheckHeaderKeys] ); // current values; re-renders when any of them changes
     const {panelActive, setPanelActive, setPanelOpen}= useCheckHeaderPanel(checkHeaderCtl);
 
     const  {exposureRangeType, exposureSinceValue, exposureSinceOptions, exposureLengthMin, exposureLengthMax}= initArgs?.urlApi ?? {};

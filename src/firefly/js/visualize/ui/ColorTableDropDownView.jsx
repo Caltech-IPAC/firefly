@@ -151,8 +151,7 @@ function getContrast(plot) {
 }
 
 export function ColorStretchLockButton({allowPopout=false, sx={}}) {
-    // the active plot id is subscribed too: read during render, the React Compiler would keep the first image,
-    // so a click would lock or unlock that image instead of the active one
+    // includes the active plot id, so a click always locks or unlocks the active image
     const {plotId, overlayColorLocked}= useStoreConnector( () => {
         const {pv}= currentP();
         return {plotId: pv?.plotId,

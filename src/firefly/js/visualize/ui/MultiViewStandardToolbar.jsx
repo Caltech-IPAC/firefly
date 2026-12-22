@@ -23,7 +23,7 @@ export function MultiViewStandardToolbar({visRoot, viewerId, viewerPlotIds, tool
                                           layoutType= 'grid', makeDropDown, useImageList= false,
                                              toolbarStyle={}, showViewerScroll=true}) {
 
-    // subscribed: read during render, the React Compiler would keep the first layout, scroll state and hidden count
+    // useStoreConnector re-renders when the layout, scroll setting or hidden images change, so the buttons stay current
     const viewer= useStoreConnector(() => getViewer(getMultiViewRoot(), viewerId), [viewerId]);
     const hasHiddenImages= useStoreConnector(() => getViewerItemIds(getMultiViewRoot(),EXPANDED_MODE_RESERVED+HIDDEN).length>0);
 

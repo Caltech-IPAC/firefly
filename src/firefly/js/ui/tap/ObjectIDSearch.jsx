@@ -70,7 +70,7 @@ export function ObjectIDSearch({cols, capabilities, tableName, columnsModel, use
         {label: useSIAv2 ? siaFromTable : tapFromTable, value: UPLOAD}
     ];
 
-    const fields= useFieldGroupRerender([...fldListAry, ...collapsibleCheckHeaderKeys]); // force rerender on any change
+    const fields= useFieldGroupRerender([...fldListAry, ...collapsibleCheckHeaderKeys]); // current values; re-renders when any of them changes
     const {panelActive, isPanelActive, setPanelActive}= useCheckHeaderPanel(checkHeaderCtl);
 
     const uploadInfo= getUploadInfo() || undefined;

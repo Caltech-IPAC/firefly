@@ -1,6 +1,7 @@
 /*eslint-env node, jest */
 
-import {getTapServices} from '../TapUtil.js';
+import {dispatchAddPreference} from '../../../core/AppDataCntlr.js';
+import {addUserService, getTapServices, getUserServiceAry, USER_SERVICE_PREFS} from '../TapUtil.js';
 
 describe('getTapServices', () => {
 
@@ -36,5 +37,19 @@ describe('getTapServices', () => {
         const tapOptions= {services: [{label: 'IRSA', value: 'https://irsa.ipac.caltech.edu/TAP'}]};
         const userServices= [{label: 'User Entered', value: 'https://irsa.ipac.caltech.edu/TAP/', userAdded: true}];
         expect(getTapServices(tapOptions, userServices).map(({label}) => label)).toEqual(['IRSA', 'User Entered']);
+    });
+});
+
+describe('addUserService', () => {
+
+    it('saves a new array, so the service list sees the change', () => {
+        const before= [{label: 'User Entered', value: 'https://example.org/tap', userAdded: true}];
+        dispatchAddPreference(USER_SERVICE_PREFS, before);
+
+        addUserService('https://example.org/tap2');
+
+        expect(getUserServiceAry()).not.toBe(before);
+        expect(before).toHaveLength(1);
+        expect(getUserServiceAry().map(({value}) => value)).toEqual(['https://example.org/tap', 'https://example.org/tap2']);
     });
 });

@@ -84,8 +84,7 @@ export function makeConstraintEntry(constraints = {}) {
 
 /**
  * Build the constraint result a panel contributes to the search (see ConstraintContext.setConstraintFragment).
- * This is a pure function: call it during render, from values that are reactive (props, state, field values
- * from hooks), so it is recomputed whenever they change.
+ * Call it during render, with current values from props, state and field hooks.
  *
  * @param {Object} props
  * @param {boolean} props.panelActive - an inactive panel contributes no constraints and no errors
@@ -105,10 +104,9 @@ export function makePanelConstraintResult({panelActive, panelTitle, constraints,
 }
 
 /**
- * Publish a panel's constraint result to the search panel (ConstraintContext.setConstraintFragment).
- * The fragment is replaced in place on each change and removed only when the panel unmounts: removing it on every
- * change left a moment when it was missing, and a field change from another panel's effect in that moment
- * let the URL API auto-search run without this panel's constraints.
+ * Give a panel's constraint result to the search panel (ConstraintContext.setConstraintFragment).
+ * It is replaced on each change and removed only when the panel unmounts, so it is never briefly missing:
+ * a URL API auto-search in that moment would run without it.
  * @param {String} panelPrefix - key of the fragment
  * @param {ConstraintResult} constraintResult
  */

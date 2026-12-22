@@ -110,8 +110,10 @@ function makeWavelengthConstraints(filterDefinitions, fldObj, doingUpload, table
 
 }
 
-const checkHeaderCtl= makeCollapsibleCheckHeader(wavelengthPanelId);
+// useMemo below depends on serviceId and calls this, because the default [] is a new array on each call
 const getFilterDefinitions= (serviceId) => getDataServiceOption('filterDefinitions', serviceId, []);
+
+const checkHeaderCtl= makeCollapsibleCheckHeader(wavelengthPanelId);
 const {CollapsibleCheckHeader, collapsibleCheckHeaderKeys}= checkHeaderCtl;
 
 export function WavelengthOptions({initArgs, fieldKeys, filterDefinitionsLabel, filterDefinitions, fixedSelectionType,
@@ -261,7 +263,7 @@ export function ObsCoreWavelengthSearch({ initArgs, serviceId, slotProps, useSIA
     const fldKeys = Object.values(obsCoreWvlFieldKeys);
 
     const {doingUpload= false } = useContext(ConstraintContext);
-    const fields= useFieldGroupRerender([...fldKeys, ...fdDefsKeys, ...collapsibleCheckHeaderKeys]); // force rerender on any change
+    const fields= useFieldGroupRerender([...fldKeys, ...fdDefsKeys, ...collapsibleCheckHeaderKeys]); // current values; re-renders when any of them changes
     const {panelActive, setPanelActive, setPanelOpen}= useCheckHeaderPanel(checkHeaderCtl);
 
 

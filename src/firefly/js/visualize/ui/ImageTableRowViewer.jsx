@@ -259,8 +259,8 @@ function Toolbar({viewerId, tableId:tbl_id, closeFunc=null, maxImageCnt, default
                      defaultCutoutSizeAS}) {
 
     const {current:matchInit} = useRef({wcsMatchInitDone:false});
-    // subscribed: read during render, the React Compiler would keep the first table (stale sort note)
-    // and the first cutout preference (button would not switch to 'Off')
+    // useStoreConnector re-renders when the table or cutout preference changes,
+    // so the sort note and cutout button stay current
     const table= useStoreConnector(() => getTblById(tbl_id), [tbl_id]);
     const preferCutout= useStoreConnector(() => getPreferCutout(viewerId, tbl_id), [viewerId, tbl_id]);
 

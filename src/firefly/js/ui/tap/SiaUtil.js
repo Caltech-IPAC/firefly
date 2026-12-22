@@ -119,7 +119,7 @@ export function addUserService(serviceUrl) {
 
     const maxNum = usedNumAry?.length ? Math.max(...usedNumAry) : 0;
     const label= userServices.every( (s) => s.label!==baseName) ? baseName : baseName + ` - ${maxNum + 1}`;
-    // a new array, not a push onto the stored one, so the store change is seen and the service list updates
+    // store a new array: the service list only updates when the preference is a different array
     dispatchAddPreference(USER_SERVICE_PREFS, [...userServices, { label, value: serviceUrl, userAdded: true}]);
 }
 

@@ -289,7 +289,7 @@ export function expand(plotId, grid) {
 const showImagePopup= () => showImageSelPanel('Images');
 
 export function LayerButton({pv}) {
-    // subscribed: read during render, the React Compiler would keep the first count
+    // useStoreConnector re-renders when layers are added or removed, so the count stays current
     const {layerCnt, enabled}= useStoreConnector(() => {
         const layerCnt=  primePlot(pv) ? (getAllDrawLayersForPlot(getDlAry(),pv.plotId).length + pv.overlayPlotViews.length) : 0;
         return {layerCnt, enabled: Boolean(layerCnt || findUnactivatedRelatedData(pv).length)};
@@ -354,7 +354,7 @@ const SaveRestoreRow= ({sx,image,hips,mi,pv,enabled}) => (
                        onClick={showFitsDownloadDialog.bind(null, 'Load Region')}/>
         <RestoreButton tip='Restore to the defaults'
                        visible={mi.restore}
-                       onClick={() => dispatchRestoreDefaults({plotId:pv.plotId})}/>
+                       onClick={() => dispatchRestoreDefaults({plotId:pv?.plotId})}/>
         <InfoButton tip={getInfoTip(image, hips, pv)}
                        enabled={enabled} visible={mi.directFileAccessData}
                        onClick={(element) => setTimeout( () => showPlotInfoPopup(pv, element ))} />
@@ -375,7 +375,7 @@ const RotateFlipRow= ({image,mi,showRotateLocked,pv,enabled}) => (
 
         <FlipYButton plotView={pv} isIconOn={pv ? pv.flipY : false }
                                 tip='Flip the image on the Y Axis (i.e. Invert X)'
-                                visible={mi.flipImageY && image} onClick={() => dispatchFlip({plotId:pv.plotId})} />
+                                visible={mi.flipImageY && image} onClick={() => dispatchFlip({plotId:pv?.plotId})} />
     </Stack>
 );
 

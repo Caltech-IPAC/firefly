@@ -27,10 +27,15 @@ export function ImageMetaDataToolbarView({viewerId, viewerPlotIds=[], layoutType
                                              cutoutToFullWarning, containerElement,
                                           activeTable, makeDataProductsConverter, makeDropDown}) {
 
-    // subscribed: read during render, the React Compiler would keep the first viewer layout, scroll state and layout detail
+    // useStoreConnector re-renders when the layout or scroll setting changes, so the toolbar stays current
     const viewer= useStoreConnector(() => getViewer(getMultiViewRoot(), viewerId), [viewerId]) ?? {scroll:false};
     const layoutDetail= useStoreConnector(() => getLayoutDetails(getMultiViewRoot(), viewerId, activeTable?.tbl_id),
         [viewerId, activeTable?.tbl_id]);
+    // resizing an image updates the store, so the size is measured again
+    const isWide= useStoreConnector(() => {
+        const {width,height}= containerElement?.getBoundingClientRect() ?? {width:0,height:0};
+        return width>height;
+    }, [containerElement]);
     const converter= makeDataProductsConverter(activeTable,factoryKey) || {};
     const {canGrid, hasRelatedBands, converterId, maxPlots, threeColor, dataProductsComponentKey}= converter ?? {};
 
@@ -47,8 +52,7 @@ export function ImageMetaDataToolbarView({viewerId, viewerPlotIds=[], layoutType
     const showPager= activeTable && canGrid && layoutType===GRID && layoutDetail===GRID_FULL;
     const showMultiImageOps= canGrid || hasRelatedBands;
 
-    const {width,height}= containerElement?.getBoundingClientRect() ?? {width:0,height:0};
-    const showScroll= showMultiImageOps && (width>height || viewer.scroll);
+    const showScroll= showMultiImageOps && (isWide || viewer.scroll);
 
 
     let metaControls= true;

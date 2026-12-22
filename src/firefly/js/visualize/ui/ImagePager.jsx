@@ -11,7 +11,7 @@ import {useStoreConnector} from '../../ui/SimpleComponent.jsx';
 
 
 export function ImagePager({pageSize, tbl_id, sx={}}) {
-    // subscribed: read during render, the React Compiler would keep the first page number and row count
+    // useStoreConnector re-renders when the page or row count changes, so the pager stays current
     const {totalRows, currentPage} = useStoreConnector(() => {
         const {totalRows, currentPage} = getTblInfoById(tbl_id, pageSize);
         return {totalRows, currentPage};

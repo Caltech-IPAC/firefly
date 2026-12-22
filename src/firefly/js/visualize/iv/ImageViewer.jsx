@@ -55,7 +55,7 @@ function getStoreState(plotId, oldState) {
         plotView: getPlotViewById(vr,plotId),
         drawLayersAry: getAllDrawLayersForPlot(dlRoot(),plotId),
         extRoot: extensionRoot(),
-        // read here, not in render: the React Compiler would cache a render-time read on plotId, hiding extensions added later
+        // kept in this state, so the viewer re-renders when an extension is added or removed
         extensionList: getPlotUIExtensionList(plotId),
     };
     return hasStateChanged(plotId,newState,oldState) ? newState : oldState;

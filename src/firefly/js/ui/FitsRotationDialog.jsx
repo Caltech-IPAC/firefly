@@ -73,7 +73,7 @@ function FitsRotationImmediatePanel() {
     };
 
     const doRotateNorth= (rNorth) =>
-                     dispatchRotate({plotId:pv.plotId, rotateType: rNorth?RotateType.NORTH:RotateType.UNROTATE});
+                     dispatchRotate({plotId:pv?.plotId, rotateType: rNorth?RotateType.NORTH:RotateType.UNROTATE});
 
 
 

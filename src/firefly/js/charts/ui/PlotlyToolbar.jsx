@@ -300,7 +300,7 @@ function SaveBtn({chartId}) {
 }
 
 function FiltersBtn({chartId}) {
-    // subscribed: read during render, the React Compiler would keep the first active trace's table
+    // useStoreConnector re-renders when the active trace's table changes, so the filter button opens the right table
     const {tbl_id, tbl_ui_id} = useStoreConnector(() => {
         const tbl_id = getTblIdFromChart(chartId);
         return {tbl_id, tbl_ui_id: getTableUiByTblId(tbl_id)?.tbl_ui_id};

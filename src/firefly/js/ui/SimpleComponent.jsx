@@ -167,11 +167,11 @@ export function useFieldValueOnly(fieldKey, def, gk) {
 
 
 /**
- * This hook will force a rerender if certain fields change, and returns those fields.
+ * Re-renders when any of the given fields changes, and returns them, keyed by field key.
  *
- * Read field values during render from the returned object (e.g. `fields[key]?.value`), not with
- * FieldGroupCtx getVal(). getVal never changes identity, so the React Compiler caches what it returns;
- * the returned object is a new reference only when one of the fields changes.
+ * Read values from the returned object (`fields[key]?.value`), not with FieldGroupCtx getVal():
+ * getVal is the same function on every render, so React Compiler caches what it returns.
+ * The returned object is new only when one of the fields changes.
  *
  * @param {Array.<String>} [fldNameAry] - array of field name keys, if undefined then rerender if any field in the group changes
  * @param {String} [gk] - the groupKey if not set then it is retrieved from context, the normal use is to not pass this parameter

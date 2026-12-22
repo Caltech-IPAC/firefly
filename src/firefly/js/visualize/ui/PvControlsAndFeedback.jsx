@@ -63,8 +63,7 @@ export const PvControlsAndFeedback = memo( (props) => {
 );
 
 
-// read from the pv prop: a store lookup by plotId during render is cached by the React Compiler,
-// so warnings added after the first render would keep the default title and tooltip
+// read from the pv prop, so the tooltip and title update when the warnings change
 const getUserWarnings= (pv) => primePlot(pv)?.attributes[PlotAttribute.USER_WARNINGS] ?? {};
 
 function getWarningsAry(pv) {

@@ -119,12 +119,12 @@ export function SpatialSearch({sx, cols, serviceUrl, serviceLabel, serviceId, co
     const {canUpload=false}= capabilities ?? {};
     const showCenterColumns = !obsCoreEnabled && cols;
 
-        const {setVal,getVal}= useContext(FieldGroupCtx); // don't set these functions in dependencies
+    const {setVal,getVal}= useContext(FieldGroupCtx); // don't set these functions in dependencies
     const [getUploadInfo, setUploadInfo]= useFieldGroupValue('uploadInfo');
     const [getDefaultsColumnsId, setDefaultsColumnsId]= useFieldGroupValue('spatialDefaultsColumnsId');
     const [posDefaultOpenMsg, setPosDefaultOpenMsg]= useState(true);
 
-    const fields= useFieldGroupRerender([...fldListAry, ...collapsibleCheckHeaderKeys]); // force rerender on any change
+    const fields= useFieldGroupRerender([...fldListAry, ...collapsibleCheckHeaderKeys]); // current values; re-renders when any of them changes
     const {panelActive, setPanelActive}= useCheckHeaderPanel(checkHeaderCtl);
 
     const uploadInfo= getUploadInfo() || undefined;

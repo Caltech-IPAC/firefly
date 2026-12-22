@@ -103,7 +103,7 @@ export function findTimeColumn(columnsTable) {
 export function TemporalSearch({cols, columnsModel, tableName}) {
     const {setFld,setVal}= useContext(FieldGroupCtx);
     const {doingUpload= false}= useContext(ConstraintContext);
-    const fields= useFieldGroupRerender([...fldAry, ...collapsibleCheckHeaderKeys]); // force rerender on any change
+    const fields= useFieldGroupRerender([...fldAry, ...collapsibleCheckHeaderKeys]); // current values; re-renders when any of them changes
     const {panelActive, isPanelActive, setPanelActive, setPanelOpen}= useCheckHeaderPanel(checkHeaderCtl);
     const timeCol= fields[TemporalColumns]?.value;
 

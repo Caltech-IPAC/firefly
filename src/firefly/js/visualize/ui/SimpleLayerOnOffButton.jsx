@@ -21,7 +21,7 @@ export function SimpleLayerOnOffButton({plotView:pv,sx, tip,typeId,iconOn,iconOf
                                             plotTypeMustMatch= false, style={}, enabled= true, imageStyle,
                                             isIconOn, onClick, dropDown, allPlots= true }) {
     const enableButton= Boolean(primePlot(pv)) && enabled;
-    // subscribed: read during render, the React Compiler would keep the first on/off state
+    // useStoreConnector re-renders when the layer is added or removed, so the button shows the right on/off state
     const isLayerOn= useStoreConnector(() => {
         if (!typeId || !pv) return false;
         const distLayer= getDrawLayerByType(getDlAry(),typeId);
