@@ -3,11 +3,11 @@
  */
 package edu.caltech.ipac.firefly.server.query;
 
-import edu.caltech.ipac.firefly.data.FileInfo;
 import edu.caltech.ipac.firefly.data.Param;
 import edu.caltech.ipac.firefly.data.TableServerRequest;
 import edu.caltech.ipac.firefly.server.ServerContext;
 import edu.caltech.ipac.firefly.server.db.DbAdapter;
+import edu.caltech.ipac.firefly.server.db.EmbeddedDbUtil;
 import edu.caltech.ipac.firefly.server.util.QueryUtil;
 import edu.caltech.ipac.table.DataGroupPart;
 import edu.caltech.ipac.util.StringUtils;
@@ -36,9 +36,12 @@ public abstract class SharedDbProcessor extends EmbeddedDbProcessor {
     }
 
 
-    public FileInfo ingestDataIntoDb(TableServerRequest treq, DbAdapter dbAdapter) throws DataAccessException {
-        // nothing to do here.
-        return new FileInfo(dbAdapter.getDbFile());
+    /**
+     * There is no main data table; each result is ingested into its own table in getResultSet.
+     */
+    @Override
+    protected void createDbFromRequest(TableServerRequest treq, DbAdapter dbAdapter) throws DataAccessException {
+        EmbeddedDbUtil.setDbMetaInfo(treq, dbAdapter);
     }
 
     @Override

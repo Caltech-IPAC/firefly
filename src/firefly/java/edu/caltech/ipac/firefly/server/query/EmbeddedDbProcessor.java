@@ -20,6 +20,7 @@ import edu.caltech.ipac.firefly.data.TableServerRequest;
 import edu.caltech.ipac.firefly.data.table.SelectionInfo;
 import edu.caltech.ipac.table.TableMeta;
 import edu.caltech.ipac.firefly.server.db.DbAdapter;
+import edu.caltech.ipac.firefly.server.db.DbDataIngestor;
 import edu.caltech.ipac.firefly.server.db.EmbeddedDbUtil;
 import edu.caltech.ipac.firefly.server.db.jdbc.JdbcFactory;
 import edu.caltech.ipac.firefly.server.util.QueryUtil;
@@ -57,7 +58,6 @@ import static edu.caltech.ipac.firefly.server.db.DbAdapter.*;
 import static edu.caltech.ipac.firefly.server.db.EmbeddedDbUtil.*;
 import static edu.caltech.ipac.table.DataGroup.*;
 import static edu.caltech.ipac.util.StringUtils.*;
-import static edu.caltech.ipac.firefly.core.Util.Try;
 
 /**
  * NOTE: We're using spring jdbc v2.x.  API changes dramatically in later versions.
@@ -110,11 +110,34 @@ abstract public class EmbeddedDbProcessor implements SearchProcessor<DataGroupPa
     /**
      * Fetches the data for the given search request.  This method should perform a fetch for fresh
      * data.  Caching should not be performed here.
+     * Only called when {@link #fetchDataFile} returns null.
      * @param req
      * @return
      * @throws DataAccessException
      */
-    abstract public DataGroup fetchDataGroup(TableServerRequest req) throws DataAccessException;
+    public DataGroup fetchDataGroup(TableServerRequest req) throws DataAccessException {
+        return null;
+    }
+
+    /**
+     * Fetches the data for the given search request as a file, which is then streamed into the database
+     * without loading it into memory first.  Like fetchDataGroup, it should fetch fresh data.
+     * Not to be confused with {@link #getDataFile}, which returns the processed results as a file.
+     * @param req the table request
+     * @return the source data file, or null (the default) to use fetchDataGroup instead
+     * @throws DataAccessException if there is an error fetching the file
+     */
+    protected File fetchDataFile(TableServerRequest req) throws DataAccessException {
+        return null;
+    }
+
+    /**
+     * @param req the table request
+     * @return the format of the file returned by fetchDataFile, or null (the default) to detect it from the file
+     */
+    protected FormatUtil.Format getDataFileFormat(TableServerRequest req) {
+        return null;
+    }
 
     /**
      * returns the DbAdapter for the given request.
@@ -143,18 +166,12 @@ abstract public class EmbeddedDbProcessor implements SearchProcessor<DataGroupPa
 
             DataGroupPart results;
             try {
-                if (!dbAdapter.hasTable(dbAdapter.getDataTable())) {
-                    StopWatch.getInstance().start("createDbFile: " + treq.getRequestId());
-                    createDbFromRequest(treq, dbAdapter);
-                    StopWatch.getInstance().stop("createDbFile: " + treq.getRequestId()).printLog("createDbFile: " + treq.getRequestId());
-                }
+                ensureDbExists(treq, dbAdapter);
 
                 StopWatch.getInstance().start("getDataset: " + request.getRequestId());
                 results = getResultSet(treq, dbAdapter);
                 int totalRows = results.getRowCount();
-                sendJobUpdate(v -> {
-                    sendJobUpdate(ji -> ji.getAux().setProgress( new JobInfo.Progress("%,d rows found".formatted(totalRows))));
-                });
+                sendJobUpdate(ji -> ji.getAux().setProgress( new JobInfo.Progress("%,d rows found".formatted(totalRows))));
             } catch (Exception e) {
                 // table data exists; but, bad grammar when querying for the resultset.
                 // should return table meta info + error message
@@ -162,7 +179,9 @@ abstract public class EmbeddedDbProcessor implements SearchProcessor<DataGroupPa
                 if (dbAdapter.hasTable(dbAdapter.getDataTable())) {
                     DataGroup dg = dbAdapter.getHeaders(dbAdapter.getDataTable());
                     results = EmbeddedDbUtil.toDataGroupPart(dg, treq);
-                    String error = dbAdapter.handleSqlExp("", e).getCause().getMessage(); // get the message describing the cause of the exception.
+                    DataAccessException dax = dbAdapter.handleSqlExp("", e);
+                    // prefer the message describing the cause; some exceptions, e.g. Aborted, have no cause
+                    String error = dax.getCause() != null ? dax.getCause().getMessage() : dax.getMessage();
                     results.setErrorMsg(error);
                     sendJobUpdate(ji -> {
                         ji.setPhase(JobInfo.Phase.ERROR);
@@ -187,21 +206,42 @@ abstract public class EmbeddedDbProcessor implements SearchProcessor<DataGroupPa
         }
     }
 
+    /**
+     * Creates the database for this request if it does not exist; e.g. a new request, or one whose database was cleaned up.
+     * Waits for another thread already creating the same database.
+     * @param treq the table request
+     * @param dbAdapter the database for this request
+     * @throws DataAccessException if the database cannot be created
+     */
+    protected void ensureDbExists(TableServerRequest treq, DbAdapter dbAdapter) throws DataAccessException {
+        var locked = GET_DATA_CHECKER.lock(getUniqueID(treq));      // reentrant; getData already holds it
+        try {
+            if (!dbAdapter.hasTable(dbAdapter.getDataTable())) {
+                StopWatch.getInstance().start("createDbFile: " + treq.getRequestId());
+                createDbFromRequest(treq, dbAdapter);
+                StopWatch.getInstance().stop("createDbFile: " + treq.getRequestId()).printLog("createDbFile: " + treq.getRequestId());
+            }
+        } finally {
+            locked.unlock();
+        }
+    }
+
     protected void createDbFromRequest(TableServerRequest treq, DbAdapter dbAdapter) throws DataAccessException {
         try {
-            FileInfo dbFileInfo = ingestDataIntoDb(treq, dbAdapter);
-            if (dbAdapter.hasTable(dbAdapter.getDataTable())) {
-                int totalRows = JdbcFactory.getTemplate(dbAdapter.getDbInstance()).queryForInt("Select count(*) from " + dbAdapter.getDataTable());
-                var headers = dbAdapter.getHeaders(dbAdapter.getDataTable());
-                if (doLogging()) {
-                    SearchProcessor.logStats(treq.getRequestId(), totalRows, 0, false, getDescResolver().getDesc(treq));
-                }
-                // check for values that can be enumerated
-                if (headers.getDataDefinitions().length > 100) {
-                    enumeratedValuesCheckBG(dbAdapter, new DataGroupPart(headers, 0, totalRows), treq);
-                } else {
-                    enumeratedValuesCheck(dbAdapter, new DataGroupPart(headers, 0, totalRows), treq);
-                }
+            ingestDataIntoDb(treq, dbAdapter);
+            if (!dbAdapter.hasTable(dbAdapter.getDataTable())) {
+                throw new DataAccessException("No data was loaded for request: " + treq.getRequestId());
+            }
+            int totalRows = JdbcFactory.getTemplate(dbAdapter.getDbInstance()).queryForInt("Select count(*) from " + dbAdapter.getDataTable());
+            var headers = dbAdapter.getHeaders(dbAdapter.getDataTable());
+            if (doLogging()) {
+                SearchProcessor.logStats(treq.getRequestId(), totalRows, 0, false, getDescResolver().getDesc(treq));
+            }
+            // check for values that can be enumerated
+            if (headers.getDataDefinitions().length > 100) {
+                enumeratedValuesCheckBG(dbAdapter, new DataGroupPart(headers, 0, totalRows), treq);
+            } else {
+                enumeratedValuesCheck(dbAdapter, new DataGroupPart(headers, 0, totalRows), treq);
             }
         } catch (Exception e) {
             logger.error(e);
@@ -217,6 +257,9 @@ abstract public class EmbeddedDbProcessor implements SearchProcessor<DataGroupPa
      * DATA table contains the data
      * DD table contains definition of the columns, including name, label, format, etc
      * META table contains meta information taken from the table.
+     * <p>
+     * The data comes from the first of: a file cached by a previously submitted job, fetchDataFile, then fetchDataGroup.
+     * A file is streamed into the database; a DataGroup is loaded into memory first.
      *
      * @param req       search request
      * @param dbAdapter
@@ -228,8 +271,27 @@ abstract public class EmbeddedDbProcessor implements SearchProcessor<DataGroupPa
             dbAdapter.initDbFile();
             StopWatch.getInstance().start("ingestDataIntoDb: " + req.getRequestId());
 
-            // dataSupplier is passed in.  the adapter decides if fetch is needed.
-            FileInfo finfo = dbAdapter.ingestData(makeDgSupplier(req, () -> getOrFetchDataGroup(req)), dbAdapter.getDataTable());
+            int tblIdx = req.getIntParam(TBL_INDEX, 0);
+            FileInfo finfo = null;
+            File cachedFile = getCachedFile(req);
+            if (cachedFile != null) {
+                try {
+                    // the cached job result is what fetchDataFile returned earlier, e.g. IpacTableFromSource
+                    finfo = DbDataIngestor.ingestData(req, dbAdapter, (dg) -> applyExtraMeta(dg, req), cachedFile, tblIdx, getDataFileFormat(req));
+                } catch (Exception e) {
+                    logger.warn(e, "Unable to ingest cached job result; fetching from source instead: " + cachedFile);
+                    dbAdapter.initDbFile();     // discard any partially ingested data
+                }
+            }
+            if (finfo == null) {
+                File dataFile = fetchDataFile(req);
+                if (dataFile != null) {
+                    finfo = DbDataIngestor.ingestData(req, dbAdapter, (dg) -> applyExtraMeta(dg, req), dataFile, tblIdx, getDataFileFormat(req));
+                } else {
+                    // dataSupplier is passed in.  the adapter decides if fetch is needed.
+                    finfo = dbAdapter.ingestData(makeDgSupplier(req, () -> fetchDataGroup(req)), dbAdapter.getDataTable());
+                }
+            }
 
             StopWatch.getInstance().stop("ingestDataIntoDb: " + req.getRequestId()).printLog("ingestDataIntoDb: " + req.getRequestId());
             return finfo;
@@ -240,31 +302,23 @@ abstract public class EmbeddedDbProcessor implements SearchProcessor<DataGroupPa
     }
 
     /**
-     * This allows the processor to fetch data from a previously submitted job.
+     * This allows the processor to ingest data from a previously submitted job.
+     * The file is ingested as is, with only {@link #applyExtraMeta} applied.  A processor that changes the data
+     * after reading it, e.g. adds columns in fetchDataGroup, should override this to return null.
      * @param req  the request to fetch data from
-     * @return the DataGroup containing the data
+     * @return the job's result file, if it is a readable file on this server; otherwise null
      */
-    protected DataGroup getOrFetchDataGroup(TableServerRequest req) throws DataAccessException {
-        DataGroup retval = null;
-        if (!isEmpty(req.getJobId())) {
-            // a previously submitted job; try to get from cache
-            List<JobInfo.Result> results = ifNotNull(JobManager.getJobInfo(req.getJobId()))
-                                           .get(JobInfo::getResults);
-            if (results != null && !results.isEmpty()) {
-                String href = results.getFirst().href();
-                if (!isEmpty(href)) {
-                    File file = convertToFile(href);
-                    if (file.exists()) {        // if the result is a file cached on the server, use it.
-                        int tblIdx = req.getIntParam(TBL_INDEX, 0);
-                        retval = Try.it(() -> TableUtil.readAnyFormat(file, tblIdx, req)).get();  // ignore exception
-                    }
-                }
-            }
-        }
-        if (retval == null) {       // if not found in cache, fetch from source
-            retval = fetchDataGroup(req);
-        }
-        return retval;
+    protected File getCachedFile(TableServerRequest req) {
+        if (isEmpty(req.getJobId())) return null;
+
+        List<JobInfo.Result> results = ifNotNull(JobManager.getJobInfo(req.getJobId()))
+                                       .get(JobInfo::getResults);
+        if (results == null || results.isEmpty()) return null;
+
+        String href = results.getFirst().href();
+        if (isEmpty(href)) return null;
+        File file = convertToFile(href);
+        return file != null && file.isFile() && file.canRead() ? file : null;        // if not a readable file, then ignore.
     }
 
     protected DataGroupSupplier makeDgSupplier(TableServerRequest req, DataGroupSupplier getter) throws DataAccessException {
@@ -303,6 +357,7 @@ abstract public class EmbeddedDbProcessor implements SearchProcessor<DataGroupPa
         try {
             TableServerRequest treq = (TableServerRequest) request;
             var dbAdapter =  getDbAdapter(treq);
+            ensureDbExists(treq, dbAdapter);        // the paths below query the database directly
             if (mode.equals(TableUtil.Mode.original)) {
                 treq = (TableServerRequest) treq.cloneRequest();
                 treq.keepBaseParamOnly();
@@ -548,6 +603,10 @@ abstract public class EmbeddedDbProcessor implements SearchProcessor<DataGroupPa
         return selectInfo;
     }
 
+    /**
+     * Records the files as the job's results.  When the table is loaded again from the job, the first file is ingested
+     * in place of a fresh fetch; see {@link #getCachedFile}.
+     */
     protected void setJobResults(File... files) {
         if (files == null || files.length == 0) return;
         updateJob(ji -> {

@@ -43,7 +43,7 @@ public class IrsaSiaUpload extends EmbeddedDbProcessor {
             "tbl_id", "ffSessionId", "accessURL", "id", "circleSize");
 
     @Override
-    public DataGroup fetchDataGroup(TableServerRequest req) throws DataAccessException {
+    protected File fetchDataFile(TableServerRequest req) throws DataAccessException {
         // get and validate params
         var urlStr= req.getParam("accessURL");
         URL url= Try.it( () -> new URI(urlStr).toURL()).get();
@@ -107,9 +107,8 @@ public class IrsaSiaUpload extends EmbeddedDbProcessor {
             var searchResult= File.createTempFile("sia-upload-",".xml",ServerContext.getTempWorkDir());
             FileInfo fi= URLDownload.getDataToFileUsingPost(url,postData,null, null, searchResult, null,0);
             if (!fi.isOK()) throw new DataAccessException(fi.getResponseCodeMsg());
-            var resultDg= TableUtil.readAnyFormat(searchResult);
             setJobResults(searchResult);
-            return resultDg;
+            return searchResult;
         } catch (IOException | FailedRequestException e) {
             throw new DataAccessException(e);
         }

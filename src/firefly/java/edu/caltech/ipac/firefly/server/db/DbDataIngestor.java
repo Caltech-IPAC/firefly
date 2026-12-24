@@ -52,7 +52,7 @@ public class DbDataIngestor {
                 case CSV, TSV, PARQUET -> ingestDuckReadable(format, dbAdapter, source, extraMetaSetter, searchForSpectrum);
                 case FITS -> ingestFitsTable(req, dbAdapter, source, tblIdx, extraMetaSetter);
                 case ASDF -> ingestAsdfTable(req, dbAdapter, source, tblIdx, extraMetaSetter, searchForSpectrum);
-                case JSON -> ingestJsonTable(req, dbAdapter, srcFile, searchForSpectrum);
+                case JSON -> ingestJsonTable(req, dbAdapter, srcFile, extraMetaSetter, searchForSpectrum);
                 default -> throw new DataAccessException("Unsupported format (%s), file: %s".formatted(format, source));
             };
         } catch (IOException e) {
@@ -64,7 +64,7 @@ public class DbDataIngestor {
 
         if (dataGroupSupplier == null) return null;
         boolean searchForSpectrum = SpectrumMetaInspector.hasSpectrumHint(req);
-        return ingestTable(dbAdapter, dataGroupSupplier.get(), searchForSpectrum);
+        return ingestTable(dbAdapter, dataGroupSupplier.get(), null, searchForSpectrum);
     }
 
     //====================================================================
@@ -78,7 +78,7 @@ public class DbDataIngestor {
             throw new DataAccessException("Unsupported format (%s), file: %s".formatted(format, source));
         } else {
             DataGroup table = DuckDbReadable.read(format, source);      // to avoid using DsvTableIO.parse
-            return ingestTable(dbAdapter, table, searchForSpectrum);
+            return ingestTable(dbAdapter, table, extraMetaSetter, searchForSpectrum);
         }
     }
 
@@ -86,12 +86,12 @@ public class DbDataIngestor {
         if (dbAdapter instanceof DuckDbAdapter) {
             var handler = new TableParseHandler.DbIngest(dbAdapter, extraMetaSetter, searchForSpectrum);
             VoTableReader.parse(handler, source, tblIdx);
-            if (!handler.hasTable()) throw new DataAccessException("No table found in the VOTable");
+            if (!handler.hasTable()) throw new DataAccessException.NoTable("No table found in the VOTable");
             return new FileInfo(dbAdapter.getDbFile());
         } else {
             DataGroup[] tables = VoTableReader.voToDataGroups(source, tblIdx);
-            if (tables.length == 0) throw new DataAccessException("No table found in the VOTable");
-            return ingestTable(dbAdapter, tables[0], searchForSpectrum);
+            if (tables.length == 0) throw new DataAccessException.NoTable("No table found in the VOTable");
+            return ingestTable(dbAdapter, tables[0], extraMetaSetter, searchForSpectrum);
         }
     }
 
@@ -101,7 +101,7 @@ public class DbDataIngestor {
             return new FileInfo(dbAdapter.getDbFile());
         } else {
             DataGroup table = IpacTableReader.read(source);
-            return ingestTable(dbAdapter, table, searchForSpectrum);
+            return ingestTable(dbAdapter, table, extraMetaSetter, searchForSpectrum);
         }
     }
 
@@ -115,7 +115,7 @@ public class DbDataIngestor {
         }
         else {
             var table = FITSTableReader.readFitsTable(source, req, tableIndex);
-            return ingestTable(dbAdapter, table, false);        //logic is already in the reader
+            return ingestTable(dbAdapter, table, extraMetaSetter, false);        //logic is already in the reader
         }
     }
     static FileInfo ingestAsdfTable(TableServerRequest req, DbAdapter dbAdapter, String source, int tableIndex,
@@ -126,16 +126,18 @@ public class DbDataIngestor {
             return new FileInfo(dbAdapter.getDbFile());
         } else {
             var table = AsdfAccess.convertAsdfTableToDataGroup(new File(source), req, tableIndex);
-            return ingestTable(dbAdapter, table, false);        //logic is already in the reader
+            return ingestTable(dbAdapter, table, extraMetaSetter, false);        //logic is already in the reader
         }
     }
 
-    static FileInfo ingestJsonTable(TableServerRequest req, DbAdapter dbAdapter, File srcFile, boolean searchForSpectrum) throws IOException, DataAccessException {
+    static FileInfo ingestJsonTable(TableServerRequest req, DbAdapter dbAdapter, File srcFile, Consumer<DataGroup> extraMetaSetter, boolean searchForSpectrum) throws IOException, DataAccessException {
         var table = JsonToDataGroup.parse(srcFile, req);
-        return ingestTable(dbAdapter, table, searchForSpectrum);
+        return ingestTable(dbAdapter, table, extraMetaSetter, searchForSpectrum);
     }
 
-    static FileInfo ingestTable(DbAdapter dbAdapter, DataGroup table, boolean searchForSpectrum) throws DataAccessException {
+    // same order as TableParseHandler: extra meta first, then spectrum search
+    static FileInfo ingestTable(DbAdapter dbAdapter, DataGroup table, Consumer<DataGroup> extraMetaSetter, boolean searchForSpectrum) throws DataAccessException {
+        if (extraMetaSetter != null) extraMetaSetter.accept(table);
         if (searchForSpectrum) SpectrumMetaInspector.searchForSpectrum(table,true);
         dbAdapter.ingestData(() -> table, dbAdapter.getDataTable());
         return new FileInfo(dbAdapter.getDbFile());
