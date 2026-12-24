@@ -15,7 +15,7 @@ import static edu.caltech.ipac.util.asdf.AsdfCommon.AsdfFileInfo;
 
 /**
  * Model for ASDF files that no mission-specific model recognizes: lists every image found anywhere in the tree,
- * named by its path, with the gwcs paired with it. No tables, and no WCS in the converted FITS header yet.
+ * named by its path, with the gwcs paired with it. No tables.
  */
 public class GenericAsdfModel implements DataAccessModel {
 
@@ -38,9 +38,9 @@ public class GenericAsdfModel implements DataAccessModel {
 
     public List<AsdfCommon.ImageDetails> getImageInfo(AsdfFile asdfFile, AsdfFileInfo asdfInfo) {
         List<AsdfCommon.ImageDetails> imageDetailsList = new ArrayList<>();
-        for (var pairing : wcsPairings) {
-            var image = pairing.image();
-            DataGroup dg = AsdfCommon.getDetails(null, image.node(), asdfInfo, image.path(), null, pairing);
+        for (var imageWcs : HeaderWcsFactory.makeAll(wcsPairings)) {
+            var image = imageWcs.pairing().image();
+            DataGroup dg = AsdfCommon.getDetails(image.node(), asdfInfo, image.path(), null, imageWcs);
             imageDetailsList.add(new AsdfCommon.ImageDetails(image.path(), dg, image.axisInfo(),
                     image.path() + AsdfCommon.axisDesc(image.axisInfo())));
         }
@@ -49,8 +49,11 @@ public class GenericAsdfModel implements DataAccessModel {
 
     public File createFitsFile(AsdfFile asdfFile, File infile) throws IOException {
         AsdfFileInfo asdfInfo = getAsdfFileInfo(asdfFile);
-        List<AsdfCommon.ImageNode> imageNodeList = wcsPairings.stream()
-                .map(p -> new AsdfCommon.ImageNode(p.image().path(), p.image().node()))
+        List<AsdfCommon.ImageNode> imageNodeList = HeaderWcsFactory.makeAll(wcsPairings).stream()
+                .map(imageWcs -> {
+                    var image = imageWcs.pairing().image();
+                    return new AsdfCommon.ImageNode(image.path(), image.node(), imageWcs.headerWcs());
+                })
                 .toList();
         return AsdfCommon.makeFITS(infile, asdfInfo, imageNodeList, null);
     }

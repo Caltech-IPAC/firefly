@@ -3,10 +3,6 @@ package edu.caltech.ipac.util.asdf;
 
 import edu.caltech.ipac.firefly.core.Util;
 import edu.caltech.ipac.table.DataGroup;
-import edu.stsci.roman.datamodels.RomanDatamodels;
-import edu.stsci.roman.datamodels.metadata.FitsWcs;
-import edu.stsci.roman.datamodels.model.RomanImageModel;
-import edu.stsci.roman.datamodels.model.RomanModel;
 import org.asdfformat.asdf.AsdfFile;
 import org.asdfformat.asdf.ndarray.NdArray;
 import org.asdfformat.asdf.node.AsdfNode;
@@ -19,15 +15,11 @@ import java.util.List;
 import java.util.Map;
 
 import static edu.caltech.ipac.util.asdf.AsdfCommon.AsdfFileInfo;
-import static edu.caltech.ipac.util.asdf.AsdfCommon.getAxisInfo;
-import static edu.caltech.ipac.util.asdf.AsdfCommon.AxisInfo;
 import static edu.caltech.ipac.util.asdf.AsdfCommon.TableDetails;
 import static edu.caltech.ipac.util.asdf.AsdfCommon.ColumnInfo;
 
 public class RomanPipelineModel implements DataAccessModel {
 
-    private FitsWcs fitsWcs= null;
-    private AxisInfo baseAxisInfo = null;
     private List<AsdfDiscovery.Pairing> wcsPairings = List.of();
     /** The tag family of the roman node, e.g. wfi_image or wfi_mosaic, or null when it has none */
     private String tagFamily = null;
@@ -89,17 +81,6 @@ public class RomanPipelineModel implements DataAccessModel {
         var tables = findTables(tablesRootNode);
         List<String> tableNames = tables.keySet().stream().toList();
 
-
-        try {
-            RomanModel<?> romanModel = RomanDatamodels.open(asdfFile);
-            if (romanModel instanceof RomanImageModel<?> imageModel) {
-                fitsWcs = Util.Try.it(() -> imageModel.getMeta().getFitsWcs()).get();
-                baseAxisInfo = getAxisInfo(imageModel.getData());
-            }
-        } catch (Exception ignored) {
-        }
-
-
         return new AsdfFileInfo(telescope, title, instrument, origin, mainTreeNode, imageNameList,
                 tablesRootNode, tables, tableNames);
     }
@@ -124,10 +105,10 @@ public class RomanPipelineModel implements DataAccessModel {
     public List<AsdfCommon.ImageDetails> getImageInfo(AsdfFile asdfFile, AsdfFileInfo asdfInfo) {
         List<AsdfCommon.ImageDetails> imageDetailsList = new ArrayList<>();
 
-        for (var pairing : wcsPairings) {
-            var image = pairing.image();
+        for (var imageWcs : HeaderWcsFactory.makeAll(wcsPairings)) {
+            var image = imageWcs.pairing().image();
             String extName = extName(image);
-            DataGroup dg = AsdfCommon.getDetails(fitsWcs, image.node(), asdfInfo, extName, getUnitHeaders(extName), pairing);
+            DataGroup dg = AsdfCommon.getDetails(image.node(), asdfInfo, extName, getUnitHeaders(extName), imageWcs);
             var imageDetails = new AsdfCommon.ImageDetails(extName, dg, image.axisInfo(),
                     extName + AsdfCommon.axisDesc(image.axisInfo()));
             imageDetailsList.add(imageDetails);
@@ -171,11 +152,14 @@ public class RomanPipelineModel implements DataAccessModel {
         AsdfFileInfo asdfInfo = getAsdfFileInfo(asdfFile);
         if (asdfInfo == null) throw new IOException("could evaluate ASDF file");
 
-        List<AsdfCommon.ImageNode> imageNodeList= wcsPairings.stream()
-                .map((p) -> new AsdfCommon.ImageNode(extName(p.image()), p.image().node()))
+        List<AsdfCommon.ImageNode> imageNodeList= HeaderWcsFactory.makeAll(wcsPairings).stream()
+                .map(imageWcs -> {
+                    var image = imageWcs.pairing().image();
+                    return new AsdfCommon.ImageNode(extName(image), image.node(), imageWcs.headerWcs());
+                })
                 .toList();
 
-        return AsdfCommon.makeFITS(infile, asdfInfo, imageNodeList, this::getUnitHeaders, baseAxisInfo, fitsWcs);
+        return AsdfCommon.makeFITS(infile, asdfInfo, imageNodeList, this::getUnitHeaders);
     }
 
     /** @return the BUNIT header of an image, or an empty list when its unit is not known */

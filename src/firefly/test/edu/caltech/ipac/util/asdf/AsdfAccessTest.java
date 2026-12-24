@@ -8,20 +8,32 @@ import edu.caltech.ipac.firefly.core.FileAnalysisReport;
 import edu.caltech.ipac.firefly.util.FileLoader;
 import edu.caltech.ipac.table.DataGroup;
 import edu.caltech.ipac.table.DataType;
+import edu.caltech.ipac.visualize.plot.ImageHeader;
+import edu.caltech.ipac.visualize.plot.WorldPt;
+import edu.caltech.ipac.visualize.plot.plotdata.FitsRead;
+import edu.caltech.ipac.visualize.plot.plotdata.FitsReadFactory;
+import edu.caltech.ipac.visualize.plot.projection.Projection;
+import edu.caltech.ipac.visualize.plot.ProjectionPt;
 import nom.tam.fits.BasicHDU;
 import nom.tam.fits.Fits;
 import nom.tam.fits.Header;
+import nom.tam.fits.HeaderCard;
+import org.asdfformat.asdf.Asdf;
+import org.asdfformat.asdf.AsdfFile;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import java.io.File;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.IntStream;
 
 import static org.junit.Assert.assertArrayEquals;
@@ -101,6 +113,185 @@ public class AsdfAccessTest extends ConfigTest {
         assertEquals("science/meta/wcs (WCS in the same subtree)", findDetailsValue(science, "wcs"));
         // the 13 distinct tags in the WCS's YAML, less the gwcs wcs tag itself
         assertEquals("general gwcs (12 tag types)", findDetailsValue(science, "wcs type"));
+        assertEquals("TAN, fitted", findDetailsValue(science, "fits wcs"));
+    }
+
+    @Test
+    public void createFitsFromAsdfFileFitsRomanL2Wcs() throws Exception {
+        try (Fits fits = new Fits(createFitsFromAsdfFile(ROMAN_L2))) {
+            BasicHDU<?>[] hdus = fits.read();
+            Header data = findHeader(hdus, "data");
+            assertEquals("RA---TAN-SIP", data.getStringValue("CTYPE1"));
+            assertFalse(data.findCard("CRVAL1").isStringValue()); // other readers reject quoted numbers
+            assertFalse(data.findCard("A_ORDER").isStringValue());
+            // reference values from Python gwcs, at the image corners, centre and one other pixel
+            assertWcs(data, 0, 0, 83.822381787387, -5.484854644525);
+            assertWcs(data, 4087, 0, 83.714343952891, -5.424596593916);
+            assertWcs(data, 0, 4087, 83.885732498186, -5.379119921195);
+            assertWcs(data, 4087, 4087, 83.777505680055, -5.318210575437);
+            assertWcs(data, 2043.5, 2043.5, 83.800072038169, -5.402041877657);
+            assertWcs(data, 1000, 3000, 83.842485859919, -5.392641276637);
+
+            for (String key : List.of("CTYPE1", "CTYPE2", "CRPIX1", "CRVAL1", "CD1_1", "A_ORDER", "A_2_0", "BP_0_2")) {
+                assertEquals(key, "fit to gwcs", data.findCard(key).getComment());
+            }
+            assertEquals("from asdf file", data.findCard("RADESYS").getComment());
+            // the largest errors against Python gwcs over all pixels are 4.3e-7 and 3.1e-4
+            assertEquals(4.3e-7, data.getDoubleValue("SIPMXERR"), 1e-7);
+            assertEquals(3.1e-4, data.getDoubleValue("SIPIVERR"), 1e-5);
+            for (String key : List.of("SIPMXERR", "SIPIVERR")) { // 3 significant digits
+                String value = data.findCard(key).getValue();
+                assertTrue(key + " = " + value, new BigDecimal(value).stripTrailingZeros().precision() <= 3);
+            }
+            assertEquals(List.of("Firefly derived this image's WCS from the gwcs at roman/meta/wcs",
+                    "It is an approximation. The exact WCS is in the original ASDF file."), findComments(data));
+
+            assertEquals(data.getDoubleValue("CRVAL1"), findHeader(hdus, "err").getDoubleValue("CRVAL1"), 0);
+            assertFalse(findHeader(hdus, "amp33").containsKey("CTYPE1")); // the gwcs doesn't cover it
+        }
+    }
+
+    /** s_region is the image footprint written by Roman's pipeline, so it is independent of gwcs-java and the fit */
+    @Test
+    public void romanL2WcsMatchesPipelineFootprint() throws Exception {
+        String footprint;
+        try (AsdfFile asdfFile = Asdf.open(testFile(ROMAN_L2).toPath())) {
+            footprint = asdfFile.getTree().get("roman").get("meta").get("wcsinfo").getString("s_region");
+        }
+        String polygonPrefix = "POLYGON ICRS ";
+        assertTrue(footprint, footprint.startsWith(polygonPrefix));
+        double[] raDecValues = Arrays.stream(footprint.substring(polygonPrefix.length()).trim().split("\\s+"))
+                .mapToDouble(Double::parseDouble).toArray();
+        assertEquals(8, raDecValues.length);
+
+        try (Fits fits = new Fits(createFitsFromAsdfFile(ROMAN_L2))) {
+            Header header = findHeader(fits.read(), "data");
+            Projection projection = new ImageHeader(header).createProjection();
+            int imageSize = 4088;
+            Set<List<Double>> cornersFound = new HashSet<>();
+            for (int index = 0; index < raDecValues.length; index += 2) {
+                double ra = raDecValues[index];
+                double dec = raDecValues[index + 1];
+                // The vertices are the outer corners of the corner pixels, -0.5 or 4087.5. Find which one this is.
+                ProjectionPt pixel = projection.getImageCoords(ra, dec);
+                double cornerX = Math.round(pixel.getX() / imageSize) * imageSize - 0.5;
+                double cornerY = Math.round(pixel.getY() / imageSize) * imageSize - 0.5;
+                assertWcs(header, cornerX, cornerY, ra, dec);
+                cornersFound.add(List.of(cornerX, cornerY));
+            }
+            assertEquals(Set.of(List.of(-0.5, -0.5), List.of(4087.5, -0.5), List.of(-0.5, 4087.5), List.of(4087.5, 4087.5)),
+                    cornersFound);
+        }
+    }
+
+    @Test
+    public void northUpDropsFitErrors() throws Exception {
+        try (Fits fits = new Fits(createFitsFromAsdfFile(ROMAN_L2))) {
+            BasicHDU<?>[] dataOnly = {fits.getHDU(1)};
+            FitsRead data = FitsReadFactory.createFitsReadArray(dataOnly, null, false)[0];
+            assertEquals("data", data.getHeader().getStringValue("EXTNAME"));
+            assertTrue(data.getHeader().containsKey("SIPMXERR"));
+
+            Header northUp = FitsReadFactory.createFitsReadNorthUp(data).getHeader();
+            assertFalse(northUp.containsKey("SIPMXERR"));
+            assertFalse(northUp.containsKey("SIPIVERR"));
+        }
+    }
+
+    @Test
+    public void createFitsFromAsdfFileCopiesRomanL3Wcs() throws Exception {
+        try (Fits fits = new Fits(createFitsFromAsdfFile(ROMAN_L3))) {
+            Header data = findHeader(fits.read(), "data");
+            assertEquals("RA---TAN", data.getStringValue("CTYPE1"));
+            assertEquals("ICRS", data.getStringValue("RADESYS"));
+            assertEquals(-45499.5, data.getDoubleValue("CRPIX1"), 0); // the file's 0-based crpix + 1, so not a fit
+            assertEquals(-31099.5, data.getDoubleValue("CRPIX2"), 0);
+            assertFalse(data.findCard("CRPIX1").isStringValue());
+            assertEquals("from asdf file", data.findCard("CRVAL1").getComment());
+            assertFalse(data.containsKey("SIPMXERR")); // copied, so there is no fit to describe
+            assertTrue(findComments(data).isEmpty());
+            // reference values from Python gwcs
+            assertWcs(data, 0, 0, 83.775123371815, -5.411307084437);
+            assertWcs(data, 4999, 4999, 83.851717216466, -5.334854035226);
+        }
+    }
+
+    @Test
+    public void createFitsFromAsdfFileFitsGenericWcs() throws Exception {
+        try (Fits fits = new Fits(createFitsFromAsdfFile(SAME_SUBTREE))) {
+            // the file's gwcs is a TAN projection with its tangent point, (150, 2), at pixel (20, 15)
+            assertWcs(findHeader(fits.read(), "science/image"), 20, 15, 150.0, 2.0);
+        }
+    }
+
+    @Test
+    public void fitsImagingStepAloneIsCopied() throws Exception {
+        File file = writeFitsImagingFile("gnomonic-1.2.0 {direction: pix2sky}", """
+                  - !<tag:stsci.edu:gwcs/step-1.3.0>
+                    frame: *detector
+                    transform: *fits_imaging
+                """);
+
+        assertFitsWcs(file, true, "TAN, exact", 12);
+    }
+
+    @Test
+    public void fitsImagingKeepsProjectionAndParameters() throws Exception {
+        Header slantOrthographic = convertFitsImaging("slant_orthographic-1.2.0 {direction: pix2sky, xi: 0.1, eta: 0.2}");
+        assertEquals("RA---SIN", slantOrthographic.getStringValue("CTYPE1"));
+        assertEquals("DEC--SIN", slantOrthographic.getStringValue("CTYPE2"));
+        assertEquals(0.1, slantOrthographic.getDoubleValue("PV2_1"), 0);
+        assertEquals(0.2, slantOrthographic.getDoubleValue("PV2_2"), 0);
+
+        // Firefly doesn't draw this projection, but the header keeps it for other readers
+        Header equalArea = convertFitsImaging("zenithal_equal_area-1.2.0 {direction: pix2sky}");
+        assertEquals("RA---ZEA", equalArea.getStringValue("CTYPE1"));
+        assertEquals(13, equalArea.getDoubleValue("CRPIX1"), 0);
+        assertFalse(equalArea.containsKey("PV2_1"));
+    }
+
+    @Test
+    public void shiftStepBeforeFitsImagingIsIncluded() throws Exception {
+        // copying the fitswcs_imaging parameters would silently drop the shift
+        File file = writeFitsImagingFile("gnomonic-1.2.0 {direction: pix2sky}", """
+                  - !<tag:stsci.edu:gwcs/step-1.3.0>
+                    frame: *detector
+                    transform: *shift_x_by_10
+                  - !<tag:stsci.edu:gwcs/step-1.3.0>
+                    frame: *full_image
+                    transform: *fits_imaging
+                """);
+
+        assertFitsWcs(file, false, "TAN, fitted", 2);
+    }
+
+    @Test
+    public void shiftComposedWithFitsImagingIsIncluded() throws Exception {
+        File file = writeFitsImagingFile("gnomonic-1.2.0 {direction: pix2sky}", """
+                  - !<tag:stsci.edu:gwcs/step-1.3.0>
+                    frame: *detector
+                    transform: !transform/compose-1.2.0
+                      forward: [*shift_x_by_10, *fits_imaging]
+                """);
+
+        assertFitsWcs(file, false, "TAN, fitted", 2);
+    }
+
+    @Test
+    public void unsupportedTransformLeavesImageWithoutWcs() throws Exception {
+        // same length, so the binary blocks keep their offsets
+        String content = Files.readString(testFile(SAME_SUBTREE).toPath(), StandardCharsets.ISO_8859_1)
+                .replace("transform/gnomonic-", "transform/gnomonix-");
+        File file = new File(tempFolder.getRoot(), "unsupported.asdf");
+        Files.writeString(file.toPath(), content, StandardCharsets.ISO_8859_1);
+
+        FileAnalysisReport report = AsdfAccess.analyze(file, FileAnalysisReport.ReportType.Details);
+
+        String description = findDetailsValue(report.getParts().get(1), "fits wcs");
+        assertTrue(description, description.startsWith("none: ") && description.contains("gnomonix"));
+        try (Fits fits = new Fits(AsdfAccess.createFitsFromAsdfFile(file))) {
+            assertFalse(findHeader(fits.read(), "science/image").containsKey("CTYPE1"));
+        }
     }
 
     @Test
@@ -291,6 +482,117 @@ public class AsdfAccessTest extends ConfigTest {
         File copy = new File(tempFolder.getRoot(), fileName);
         Files.copy(testFile(fileName).toPath(), copy.toPath());
         return AsdfAccess.createFitsFromAsdfFile(copy);
+    }
+
+    /** @return the FITS header of the image when fitswcs_imaging with this projection is the only transform */
+    private Header convertFitsImaging(String projection) throws Exception {
+        File file = writeFitsImagingFile(projection, """
+                  - !<tag:stsci.edu:gwcs/step-1.3.0>
+                    frame: *detector
+                    transform: *fits_imaging
+                """);
+        try (Fits fits = new Fits(AsdfAccess.createFitsFromAsdfFile(file))) {
+            return findHeader(fits.read(), "data");
+        }
+    }
+
+    /**
+     * Write an ASDF file with a 4 x 3 image and a gwcs. The steps can use the aliases detector and full_image (frames),
+     * shift_x_by_10, and fits_imaging: a fitswcs_imaging with (150, 2) at its 0-based pixel (12, 1).
+     * @param projection the fitswcs_imaging projection: its tag after "transform/", and its content
+     * @param steps the gwcs steps, in YAML, without the last one: the ICRS frame
+     */
+    private File writeFitsImagingFile(String projection, String steps) throws IOException {
+        return writeFile("""
+                #ASDF 1.0.0
+                #ASDF_STANDARD 1.5.0
+                %YAML 1.1
+                %TAG ! tag:stsci.edu:asdf/
+                --- !core/asdf-1.1.0
+                definitions:
+                  - &detector !<tag:stsci.edu:gwcs/frame2d-1.2.0>
+                    name: detector
+                    axes_names: [x, y]
+                    axes_order: [0, 1]
+                    axis_physical_types: ['custom:x', 'custom:y']
+                    unit: [!unit/unit-1.0.0 pixel, !unit/unit-1.0.0 pixel]
+                  - &full_image !<tag:stsci.edu:gwcs/frame2d-1.2.0>
+                    name: full_image
+                    axes_names: [x, y]
+                    axes_order: [0, 1]
+                    axis_physical_types: ['custom:x', 'custom:y']
+                    unit: [!unit/unit-1.0.0 pixel, !unit/unit-1.0.0 pixel]
+                  - &shift_x_by_10 !transform/concatenate-1.2.0
+                    forward:
+                    - !transform/shift-1.2.0 {offset: 10.0}
+                    - !transform/shift-1.2.0 {offset: 0.0}
+                  - &fits_imaging !<tag:stsci.edu:gwcs/fitswcs_imaging-1.0.0>
+                    crpix: !core/ndarray-1.0.0 {data: [12.0, 1.0], datatype: float64, shape: [2]}
+                    crval: !core/ndarray-1.0.0 {data: [150.0, 2.0], datatype: float64, shape: [2]}
+                    cdelt: !core/ndarray-1.0.0 {data: [-0.0001, 0.0001], datatype: float64, shape: [2]}
+                    pc: !core/ndarray-1.0.0 {data: [[1.0, 0.0], [0.0, 1.0]], datatype: float64, shape: [2, 2]}
+                    projection: !transform/""" + projection + """
+
+                data: !core/ndarray-1.0.0
+                  data: [[1.0, 2.0, 3.0, 4.0], [5.0, 6.0, 7.0, 8.0], [9.0, 10.0, 11.0, 12.0]]
+                  datatype: float64
+                  shape: [3, 4]
+                wcs: !<tag:stsci.edu:gwcs/wcs-1.4.0>
+                  name: test
+                  steps:
+                """ + steps + """
+                  - !<tag:stsci.edu:gwcs/step-1.3.0>
+                    frame: !<tag:stsci.edu:gwcs/celestial_frame-1.2.0>
+                      name: icrs
+                      axes_names: [lon, lat]
+                      axes_order: [0, 1]
+                      axis_physical_types: [pos.eq.ra, pos.eq.dec]
+                      reference_frame: !<tag:astropy.org:astropy/coordinates/frames/icrs-1.1.0>
+                        frame_attributes: {}
+                      unit: [!unit/unit-1.0.0 deg, !unit/unit-1.0.0 deg]
+                    transform: null
+                ...
+                """);
+    }
+
+    /**
+     * Check how a writeFitsImagingFile file is reported, and which pixel of its FITS header is at (150, 2).
+     * @param x 0-based x of that pixel; y is 1
+     */
+    private static void assertFitsWcs(File file, boolean fitsImagingOnly, String fitsWcs, double x) throws Exception {
+        FileAnalysisReport report = AsdfAccess.analyze(file, FileAnalysisReport.ReportType.Details);
+        assertNull(report.getMessage(), report.getMessage());
+        // pc, defined outside the gwcs, is listed as an image too
+        FileAnalysisReport.Part image = report.getParts().stream()
+                .filter(part -> part.getDesc().equals("data (4 x 3)")).findFirst().orElseThrow();
+        assertEquals(fitsImagingOnly, "FITS imaging (exact FITS WCS)".equals(findDetailsValue(image, "wcs type")));
+        assertEquals(fitsWcs, findDetailsValue(image, "fits wcs"));
+        try (Fits fits = new Fits(AsdfAccess.createFitsFromAsdfFile(file))) {
+            assertWcs(findHeader(fits.read(), "data"), x, 1, 150.0, 2.0);
+        }
+    }
+
+    private static List<String> findComments(Header header) {
+        return Arrays.stream(header.findCards("COMMENT")).map(HeaderCard::getComment).toList();
+    }
+
+    private static Header findHeader(BasicHDU<?>[] hdus, String extName) {
+        return Arrays.stream(hdus).map(BasicHDU::getHeader)
+                .filter(header -> extName.equals(header.getStringValue("EXTNAME"))).findFirst().orElseThrow();
+    }
+
+    /**
+     * Check a header's WCS both ways, with the projection that server-side reprojection uses.
+     * @param x 0-based pixel, as in gwcs
+     */
+    private static void assertWcs(Header header, double x, double y, double ra, double dec) throws Exception {
+        Projection projection = new ImageHeader(header).createProjection();
+        WorldPt sky = projection.getWorldCoords(x, y);
+        assertEquals(ra, sky.getLon(), 1e-9); // 1e-9 degrees is about 3e-5 of a Roman pixel
+        assertEquals(dec, sky.getLat(), 1e-9);
+        ProjectionPt pixel = projection.getImageCoords(ra, dec);
+        assertEquals(x, pixel.getX(), 0.001);
+        assertEquals(y, pixel.getY(), 0.001);
     }
 
     private static String findDetailsValue(FileAnalysisReport.Part part, String key) {

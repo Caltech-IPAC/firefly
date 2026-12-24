@@ -109,7 +109,9 @@ dependencies {
     // asdf
     implementation 'org.asdf-format:asdf-core:0.1-beta-2'
     implementation 'org.asdf-format:asdf-compression-commons-compress:0.1-beta-2'  // roman-datamodels brings alpha-8
-    implementation 'edu.stsci:roman-datamodels:0.1-alpha-3'
+    implementation 'edu.stsci:roman-datamodels:0.1-alpha-3'  // FitsWcs, which reads any fitswcs_imaging gwcs
+    implementation 'edu.stsci:gwcs-java:0.1-alpha-8'       // evaluates gwcs, to fit a FITS WCS
+    implementation 'org.ejml:ejml-simple:0.44.0'           // least squares for the fit; also used by gwcs-java
 
     // tomcat for standalone
 

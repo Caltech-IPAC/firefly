@@ -7,6 +7,7 @@ package edu.caltech.ipac.visualize.plot.plotdata;
 import edu.caltech.ipac.firefly.util.FileLoader;
 import edu.caltech.ipac.firefly.util.FitsValidation;
 // import edu.caltech.ipac.visualize.plot.ImageHeader;
+import nom.tam.fits.BasicHDU;
 import nom.tam.fits.Fits;
 import nom.tam.fits.FitsException;
 import nom.tam.fits.Header;
@@ -17,6 +18,8 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 
 import java.io.IOException;
+import java.util.List;
+import java.util.Map;
 
 /**
  * Created by zhang on 1/6/17.
@@ -470,6 +473,65 @@ public class GeomTest extends FitsValidation {
                     closePixelRatio >= .999
             );
         }
+    }
+
+    @Test
+    public void northUpRemovesInputSip() throws FitsException, IOException, GeomException {
+        FitsRead input = makeImage("-SIP", Map.of("A_ORDER", 2, "A_2_0", 1e-4, "B_ORDER", 2, "B_0_2", 2e-4,
+                "AP_ORDER", 2, "AP_2_0", -1e-4, "BP_ORDER", 2, "BP_0_2", -2e-4, "A_DMAX", 0.5));
+
+        Header northUp = FitsReadFactory.createFitsReadNorthUp(input).getHeader();
+
+        Assert.assertEquals("RA---TAN", northUp.getStringValue("CTYPE1"));
+        // other readers use these keywords even though CTYPE doesn't end in -SIP
+        for (String key : List.of("A_ORDER", "A_2_0", "B_ORDER", "B_0_2", "AP_ORDER", "AP_2_0", "BP_ORDER", "BP_0_2", "A_DMAX")) {
+            Assert.assertFalse(key, northUp.containsKey(key));
+        }
+        Assert.assertEquals("the input image keeps its header", 1e-4, input.getHeader().getDoubleValue("A_2_0"), 0);
+    }
+
+    @Test
+    public void reprojectionTakesSipFromReference() throws FitsException, IOException, GeomException {
+        FitsRead input = makeImage("-SIP", Map.of("A_ORDER", 3, "A_3_0", 1e-6, "B_ORDER", 3, "B_0_3", 2e-6,
+                "AP_ORDER", 3, "AP_3_0", -1e-6, "BP_ORDER", 3, "BP_0_3", -2e-6));
+        FitsRead reference = makeImage("-SIP", Map.of("A_ORDER", 2, "A_2_0", 3e-4, "B_ORDER", 2, "B_0_2", 4e-4,
+                "AP_ORDER", 2, "AP_2_0", -3e-4, "BP_ORDER", 2, "BP_0_2", -4e-4));
+
+        assertHasSipOf(reference, FitsReadFactory.createFitsReadWithGeom(input, reference, false).getHeader());
+        FitsRead inputWithoutSip = makeImage("", Map.of());
+        assertHasSipOf(reference, FitsReadFactory.createFitsReadWithGeom(inputWithoutSip, reference, false).getHeader());
+    }
+
+    private static void assertHasSipOf(FitsRead reference, Header header) {
+        Assert.assertEquals("RA---TAN-SIP", header.getStringValue("CTYPE1"));
+        for (String key : List.of("A_ORDER", "A_2_0", "B_ORDER", "B_0_2", "AP_ORDER", "AP_2_0", "BP_ORDER", "BP_0_2")) {
+            Assert.assertEquals(key, reference.getHeader().getDoubleValue(key), header.getDoubleValue(key), 0);
+        }
+        Assert.assertEquals(0, header.getDoubleValue("BP_2_0"), 0); // not the value of AP_2_0
+        Assert.assertFalse(header.containsKey("A_3_0"));
+    }
+
+    /**
+     * @param ctypeSuffix "-SIP" or ""
+     * @param sipKeywords distortion keywords and their values
+     * @return a 40 x 40 TAN image centred on (10, 20)
+     */
+    private static FitsRead makeImage(String ctypeSuffix, Map<String, Number> sipKeywords) throws FitsException {
+        BasicHDU<?> hdu = Fits.makeHDU(new float[40][40]);
+        Header header = hdu.getHeader();
+        header.addValue("CTYPE1", "RA---TAN" + ctypeSuffix, "");
+        header.addValue("CTYPE2", "DEC--TAN" + ctypeSuffix, "");
+        header.addValue("RADESYS", "ICRS", "");
+        header.addValue("CRPIX1", 20.5, "");
+        header.addValue("CRPIX2", 20.5, "");
+        header.addValue("CRVAL1", 10.0, "");
+        header.addValue("CRVAL2", 20.0, "");
+        header.addValue("CD1_1", -8e-4, "");
+        header.addValue("CD1_2", 6e-4, "");
+        header.addValue("CD2_1", 6e-4, "");
+        header.addValue("CD2_2", 8e-4, "");
+        for (var entry : sipKeywords.entrySet()) header.addValue(entry.getKey(), entry.getValue(), "");
+        return FitsReadFactory.createFitsReadArray(new BasicHDU<?>[]{hdu}, null, false)[0];
     }
 
     private void setCommonParameters(Geom geom) {

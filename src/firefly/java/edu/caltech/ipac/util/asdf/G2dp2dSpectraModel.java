@@ -72,7 +72,7 @@ public class G2dp2dSpectraModel implements DataAccessModel {
     public List<AsdfCommon.ImageDetails> getImageInfo(AsdfFile asdfFile, AsdfFileInfo asdfInfo) {
         List<AsdfCommon.ImageDetails> imageDetailsList = new ArrayList<>();
         for (Cutout cutout : getCutouts(asdfFile.getTree().get(asdfInfo.mainTreeNode()))) {
-            DataGroup dg = AsdfCommon.getDetails(null, cutout.node(), asdfInfo, cutout.extName(), cutout.headers(), null);
+            DataGroup dg = AsdfCommon.getDetails(cutout.node(), asdfInfo, cutout.extName(), cutout.headers(), null);
             AsdfCommon.AxisInfo axisInfo = AsdfCommon.getAxisInfo(cutout.node().asNdArray());
             imageDetailsList.add(new AsdfCommon.ImageDetails(cutout.extName(), dg, axisInfo,
                     cutout.extName() + AsdfCommon.axisDesc(axisInfo)));
@@ -89,7 +89,7 @@ public class G2dp2dSpectraModel implements DataAccessModel {
         Map<String, List<AsdfAsFitsHeaderEntry>> headersByExtName = new HashMap<>();
         for (Cutout cutout : cutouts) headersByExtName.put(cutout.extName(), cutout.headers());
         List<AsdfCommon.ImageNode> imageNodeList = cutouts.stream()
-                .map(cutout -> new AsdfCommon.ImageNode(cutout.extName(), cutout.node()))
+                .map(cutout -> new AsdfCommon.ImageNode(cutout.extName(), cutout.node(), null))
                 .toList();
         return AsdfCommon.makeFITS(infile, asdfInfo, imageNodeList, headersByExtName::get);
     }

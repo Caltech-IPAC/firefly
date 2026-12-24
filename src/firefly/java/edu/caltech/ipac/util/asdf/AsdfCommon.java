@@ -6,7 +6,6 @@ import edu.caltech.ipac.table.DataObject;
 import edu.caltech.ipac.table.DataType;
 import edu.caltech.ipac.util.FileUtil;
 import edu.caltech.ipac.visualize.plot.plotdata.FitsReadUtil;
-import edu.stsci.roman.datamodels.metadata.FitsWcs;
 import nom.tam.fits.Fits;
 import nom.tam.fits.Header;
 import nom.tam.fits.NullDataHDU;
@@ -33,15 +32,7 @@ public class AsdfCommon {
 
 
     public static File makeFITS(File infile, AsdfFileInfo asdfInfo, List<ImageNode> imageNodeList,
-                                Function<String,List<AsdfAsFitsHeaderEntry>> getAdditionalHeaders
-                                ) throws IOException {
-        return makeFITS(infile,asdfInfo,imageNodeList,getAdditionalHeaders, null,null);
-    }
-
-
-    public static File makeFITS(File infile, AsdfFileInfo asdfInfo, List<ImageNode> imageNodeList,
-                                Function<String,List<AsdfAsFitsHeaderEntry>> getAdditionalHeaders,
-                                AxisInfo baseAxisInfo, FitsWcs fitsWcs) throws IOException {
+                                Function<String,List<AsdfAsFitsHeaderEntry>> getAdditionalHeaders) throws IOException {
         String fBase= FileUtil.getBase(infile);
         File retFile= new File(infile.getParent()+"/"+ fBase+"---from-asdf"+".fits");
         Fits fits= new Fits();
@@ -49,14 +40,16 @@ public class AsdfCommon {
         for(var imageItem: imageNodeList) {
             NdArrayAsdfNode arrayNode= imageItem.ndNode();
             var axisInfo= getAxisInfo(arrayNode.asNdArray());
-            FitsWcs wcsToUse= imagesMatch(baseAxisInfo,axisInfo) ? fitsWcs : null;
-            var inHeaders= makeFitsLikeHeaders(wcsToUse, arrayNode, asdfInfo,imageItem.extName(), false);
+            var inHeaders= makeFitsLikeHeaders(imageItem.headerWcs(), arrayNode, asdfInfo,imageItem.extName(), false);
 
             Object ary= getImageAry(axisInfo.naxis(),arrayNode);
             var hdu= Fits.makeHDU(ary);
             Header header= hdu.getHeader();
             for(var h : inHeaders) {
-                header.addValue(h.key(),h.value(), h.comment() == null || h.comment().isEmpty() ? "from asdf file" : h.comment());
+                String comment= h.comment() == null || h.comment().isEmpty() ? "from asdf file" : h.comment();
+                if (h.key().equals("COMMENT")) header.insertComment(h.value());
+                else if (h.number()!=null) header.addValue(h.key(), h.number(), comment);
+                else header.addValue(h.key(), h.value(), comment);
             }
 
 
@@ -75,10 +68,10 @@ public class AsdfCommon {
 
 
     /**
-     * @param wcsPairing the WCS found for this image, or null when the model doesn't look for one
+     * @param imageWcs the gwcs and FITS WCS found for this image, or null when the model doesn't look for one
      */
-    static DataGroup getDetails(FitsWcs fitsWcs, NdArrayAsdfNode arrayNode, AsdfFileInfo fileInfo, String extName,
-                                List<AsdfAsFitsHeaderEntry> additionalHeaders, AsdfDiscovery.Pairing wcsPairing) {
+    static DataGroup getDetails(NdArrayAsdfNode arrayNode, AsdfFileInfo fileInfo, String extName,
+                                List<AsdfAsFitsHeaderEntry> additionalHeaders, HeaderWcsFactory.ImageWcs imageWcs) {
         DataType[] cols = new DataType[]{
                 new DataType("#", Integer.class),
                 new DataType("key", String.class),
@@ -87,8 +80,9 @@ public class AsdfCommon {
         };
         DataGroup dg = new DataGroup("Header of extension with index " + 0, cols);
 
-        var asdfHeaders = new ArrayList<>(makeDetailHeaders(fitsWcs, arrayNode, fileInfo, extName));
-        if (wcsPairing != null) asdfHeaders.addAll(makeWcsPairingEntries(wcsPairing));
+        HeaderWcs headerWcs = imageWcs == null ? null : imageWcs.headerWcs();
+        var asdfHeaders = new ArrayList<>(makeDetailHeaders(headerWcs, arrayNode, fileInfo, extName));
+        if (imageWcs != null) asdfHeaders.addAll(makeWcsPairingEntries(imageWcs));
         for (var h : asdfHeaders) {
             DataObject row = new DataObject(dg);
             row.setDataElement(cols[0], dg.size());
@@ -97,7 +91,7 @@ public class AsdfCommon {
             row.setDataElement(cols[3], "");
             dg.add(row);
         }
-        var headers = makeFitsLikeHeaders(fitsWcs, arrayNode, fileInfo, extName, true);
+        var headers = makeFitsLikeHeaders(headerWcs, arrayNode, fileInfo, extName, true);
         for (var h : headers) {
             DataObject row = new DataObject(dg);
             row.setDataElement(cols[0], dg.size());
@@ -119,7 +113,7 @@ public class AsdfCommon {
         return dg;
     }
 
-    private static List<AsdfHeaderEntry> makeDetailHeaders(FitsWcs fitsWcs, NdArrayAsdfNode arrayNode,
+    private static List<AsdfHeaderEntry> makeDetailHeaders(HeaderWcs headerWcs, NdArrayAsdfNode arrayNode,
                                                            AsdfFileInfo fileInfo, String extName) {
         List<AsdfHeaderEntry> list = new ArrayList<>();
         AxisInfo axis = getAxisInfo(arrayNode.asNdArray());
@@ -128,32 +122,32 @@ public class AsdfCommon {
         list.add(new AsdfHeaderEntry("telescope", fileInfo.telescope()));
         list.add(new AsdfHeaderEntry("instrument", fileInfo.instrument()));
         list.add(new AsdfHeaderEntry("axis", axisDesc(axis)));
-        if (fitsWcs == null) return list;
+        if (headerWcs == null) return list;
 
-        // if we know projection information, add mre
-        list.add(new AsdfHeaderEntry("projection", fitsWcs.getProjection().name()));
-        var cdeltAry = fitsWcs.getCdelt().asDoubleNdArray();
-        list.add(new AsdfHeaderEntry("cdelt", String.format("[%f,%f]", cdeltAry.get(0), cdeltAry.get(1))));
-        var crValAry = fitsWcs.getCrval().asDoubleNdArray();
-        list.add(new AsdfHeaderEntry("crVal", String.format("[%f,%f]", crValAry.get(0), crValAry.get(1))));
-        var crPixAry = fitsWcs.getCrpix().asDoubleNdArray(); // as stored in the ASDF file: 0-based, unlike FITS CRPIX
-        list.add(new AsdfHeaderEntry("crPix (0-based)", String.format("[%f,%f]", crPixAry.get(0), crPixAry.get(1))));
-        int pc1Max = fitsWcs.getPc().getShape().get(0);
-        int pc2Max = fitsWcs.getPc().getShape().get(0);
-        list.add(new AsdfHeaderEntry("pc", String.format("%dx%d array", pc1Max, pc2Max)));
+        // if we know projection information, add more
+        list.add(new AsdfHeaderEntry("projection", headerWcs.projectionName()));
+        double[] cdelt = headerWcs.cdelt();
+        if (cdelt != null) list.add(new AsdfHeaderEntry("cdelt", String.format("[%f,%f]", cdelt[0], cdelt[1])));
+        double[] crval = headerWcs.crval();
+        list.add(new AsdfHeaderEntry("crVal", String.format("[%f,%f]", crval[0], crval[1])));
+        double[] crpix = headerWcs.crpix(); // shown as ASDF stores it: 0-based, unlike FITS CRPIX
+        list.add(new AsdfHeaderEntry("crPix (0-based)", String.format("[%f,%f]", crpix[0] - 1, crpix[1] - 1)));
+        list.add(new AsdfHeaderEntry(cdelt != null ? "pc" : "cd", "2x2 array"));
         return list;
     }
 
-    private static List<AsdfHeaderEntry> makeWcsPairingEntries(AsdfDiscovery.Pairing pairing) {
+    private static List<AsdfHeaderEntry> makeWcsPairingEntries(HeaderWcsFactory.ImageWcs imageWcs) {
+        var pairing = imageWcs.pairing();
         var wcs = pairing.wcs();
         if (wcs == null) return List.of(new AsdfHeaderEntry("wcs", "none: " + pairing.reason()));
         return List.of(
                 new AsdfHeaderEntry("wcs", wcs.path() + " (" + pairing.reason() + ")"),
                 new AsdfHeaderEntry("wcs type", wcs.fitsImagingOnly() ? "FITS imaging (exact FITS WCS)"
-                        : "general gwcs (" + wcs.transformTags().size() + " tag types)"));
+                        : "general gwcs (" + wcs.transformTags().size() + " tag types)"),
+                new AsdfHeaderEntry("fits wcs", imageWcs.result().description()));
     }
 
-    static List<AsdfAsFitsHeaderEntry> makeFitsLikeHeaders(FitsWcs fitsWcs,
+    static List<AsdfAsFitsHeaderEntry> makeFitsLikeHeaders(HeaderWcs headerWcs,
                                                            NdArrayAsdfNode arrayNode,
                                                            AsdfFileInfo fileInfo,
                                                            String extName,
@@ -175,27 +169,7 @@ public class AsdfCommon {
             list.add(new AsdfAsFitsHeaderEntry("NAXIS2", axis.height() + "", ""));
             if (axis.naxis() == 3) list.add(new AsdfAsFitsHeaderEntry("NAXIS3", axis.depth() + "", ""));
         }
-        if (fitsWcs != null) {
-            var proj = "-" + fitsWcs.getProjection().name();
-            list.add(new AsdfAsFitsHeaderEntry("CTYPE1", "RA--" + proj, ""));
-            list.add(new AsdfAsFitsHeaderEntry("CTYPE2", "DEC-" + proj, ""));
-            list.add(new AsdfAsFitsHeaderEntry("RADESYS", "ICRS", ""));  //todo this should be in fitsWcs but it is not
-            list.add(new AsdfAsFitsHeaderEntry("CDELT1", fitsWcs.getCdelt().asDoubleNdArray().get(0) + "", ""));
-            list.add(new AsdfAsFitsHeaderEntry("CDELT2", fitsWcs.getCdelt().asDoubleNdArray().get(1) + "", ""));
-            list.add(new AsdfAsFitsHeaderEntry("CRVAL1", fitsWcs.getCrval().asDoubleNdArray().get(0) + "", ""));
-            list.add(new AsdfAsFitsHeaderEntry("CRVAL2", fitsWcs.getCrval().asDoubleNdArray().get(1) + "", ""));
-            // gwcs crpix is 0-based (gwcs maps pixel crpix exactly to crval); FITS CRPIX is 1-based
-            var crpixAry = fitsWcs.getCrpix().asDoubleNdArray();
-            list.add(new AsdfAsFitsHeaderEntry("CRPIX1", (crpixAry.get(0) + 1) + "", ""));
-            list.add(new AsdfAsFitsHeaderEntry("CRPIX2", (crpixAry.get(1) + 1) + "", ""));
-            int pc1Max = fitsWcs.getPc().getShape().get(0);
-            int pc2Max = fitsWcs.getPc().getShape().get(0);
-            for (int i = 1; (i <= pc1Max); i++) {
-                for (int j = 1; (j <= pc2Max); j++) {
-                    list.add(new AsdfAsFitsHeaderEntry("PC" + i + "_" + j, fitsWcs.getPc().get(i - 1, j - 1) + "", ""));
-                }
-            }
-        }
+        if (headerWcs != null) list.addAll(headerWcs.toHeaderEntries());
         return list;
     }
 
@@ -296,18 +270,6 @@ public class AsdfCommon {
 
 
 
-    public static boolean imagesMatch(AxisInfo baseAxisInfo, AxisInfo axisInfo) {
-        if (baseAxisInfo==null || axisInfo==null) return false;
-        if (baseAxisInfo.width()==axisInfo.width() && baseAxisInfo.height()==axisInfo.height()) {
-            var d1= baseAxisInfo.depth();
-            var d2= axisInfo.depth();
-            if (d1==d2) return true;
-            if (d1==1 && d2==0) return true;
-            return d1 == 0 && d2 == 1;
-        }
-        return false;
-    }
-
     public static Object getImageAry(int dim, NdArrayAsdfNode arrayNode) {
         var ndAry= arrayNode.asNdArray();
         var dt= ndAry.getDataType().getFamily();
@@ -403,12 +365,16 @@ public class AsdfCommon {
     }
 
     public record ColumnInfo(String name, String dType) {}
-    public record ImageNode(String extName, NdArrayAsdfNode ndNode) {}
+    /** @param headerWcs the FITS WCS to write for the image, or null */
+    public record ImageNode(String extName, NdArrayAsdfNode ndNode, HeaderWcs headerWcs) {}
     public record TableDetails(DataGroup detailDG, int row, int col) {}
     public record ImageDetails(String extName, DataGroup dg, AxisInfo axisInfo, String desc) {}
     public record AsdfHeaderEntry(String key, String value) {}
 
-    public record AsdfAsFitsHeaderEntry(String key, String value, String comment) {
+    /** @param number the value as a number, to write an unquoted card, or null to write value as a string */
+    public record AsdfAsFitsHeaderEntry(String key, String value, String comment, Number number) {
+        AsdfAsFitsHeaderEntry(String key, String value, String comment) { this(key, value, comment, null); }
+        AsdfAsFitsHeaderEntry(String key, Number number, String comment) { this(key, number.toString(), comment, number); }
         String keyF() { return "f::"+key; }
     }
 

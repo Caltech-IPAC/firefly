@@ -26,6 +26,8 @@ import nom.tam.util.ArrayFuncs;
 import nom.tam.util.FitsOutputStream;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 
 
 public class Geom {
@@ -358,6 +360,29 @@ public class Geom {
 
     }
 
+
+    /**
+     * Remove the input image's distortion: it doesn't apply to the output pixels, and other readers (astropy) use SIP
+     * keywords even when CTYPE doesn't end in -SIP.
+     */
+    private static void deleteSipKeywords(Header header) {
+        List<String> sipKeys = new ArrayList<>();
+        for (var cards = header.iterator(); cards.hasNext(); ) {
+            String key = cards.next().getKey();
+            if (key.matches("(A|B|AP|BP)_(ORDER|DMAX|\\d+_\\d+)")) sipKeys.add(key);
+        }
+        sipKeys.forEach(header::deleteKey);
+    }
+
+    private static void addSipKeywords(Header header, String name, int order, double[][] coefficients)
+            throws HeaderCardException {
+        header.addValue(name + "_ORDER", order, null);
+        for (int i = 0; i <= order; i++) {
+            for (int j = 0; i + j <= order; j++) {
+                if (i + j > 0) header.addValue(name + "_" + i + "_" + j, coefficients[i][j], null);
+            }
+        }
+    }
 
     private void do_user_overrides() {
         if (n_override_naxis1) out_naxis1 = override_naxis1;
@@ -1144,6 +1169,9 @@ printf("sum = %g   weight = %f   out_data[n1] = %g\n",
             in_fits_header.deleteKey("SPOT_EXT");
             in_fits_header.deleteKey("SPOT_OFF");
             in_fits_header.deleteKey("SPOT_SZ");
+            in_fits_header.deleteKey("SIPMXERR"); // errors of the SIP fit in the input header, not of the new WCS
+            in_fits_header.deleteKey("SIPIVERR");
+            deleteSipKeywords(in_fits_header);
 
             if (out_maptype == Projection.PLATE) {
                 //in_fits_header.deleteKey("CTYPE1");
@@ -1350,52 +1378,11 @@ printf("sum = %g   weight = %f   out_data[n1] = %g\n",
                 in_fits_header.addValue("CDELT2", out_cdelt2, null);
                 in_fits_header.addValue("CROTA1", out_crota1, null);
                 in_fits_header.addValue("CROTA2", out_crota2, null);
-                if (!in_map_distortion) {
-                    if (out_map_distortion) {
-		    /* need to copy over the distortion coefficients */
-		    /* START COPYING DISTORTION COEFFICIENTS */
-                        int i, j;
-                        String keyword;
-
-                        in_fits_header.addValue("A_ORDER", ref_header.a_order, null);
-                        for (i = 0; i <= ref_header.a_order; i++) {
-                            for (j = 0; j <= ref_header.a_order; j++) {
-                                if ((i + j <= ref_header.a_order) && (i + j > 0)) {
-                                    keyword = "A_" + i + "_" + j;
-                                    in_fits_header.addValue(keyword, ref_header.a[i][j], null);
-                                }
-                            }
-                        }
-                        in_fits_header.addValue("B_ORDER", ref_header.b_order, null);
-                        for (i = 0; i <= ref_header.b_order; i++) {
-                            for (j = 0; j <= ref_header.b_order; j++) {
-                                if ((i + j <= ref_header.b_order) && (i + j > 0)) {
-                                    keyword = "B_" + i + "_" + j;
-                                    in_fits_header.addValue(keyword, ref_header.b[i][j], null);
-                                }
-                            }
-                        }
-                        in_fits_header.addValue("AP_ORDER", ref_header.ap_order, null);
-                        for (i = 0; i <= ref_header.ap_order; i++) {
-                            for (j = 0; j <= ref_header.ap_order; j++) {
-                                if ((i + j <= ref_header.ap_order) && (i + j > 0)) {
-                                    keyword = "AP_" + i + "_" + j;
-                                    in_fits_header.addValue(keyword, ref_header.ap[i][j], null);
-                                }
-                            }
-                        }
-                        in_fits_header.addValue("BP_ORDER", ref_header.bp_order, null);
-                        for (i = 0; i <= ref_header.bp_order; i++) {
-                            for (j = 0; j <= ref_header.bp_order; j++) {
-                                if ((i + j <= ref_header.bp_order) && (i + j > 0)) {
-                                    keyword = "BP_" + i + "_" + j;
-                                    in_fits_header.addValue(keyword, ref_header.ap[i][j], null);
-                                }
-                            }
-                        }
-
-		    /* DONE COPYING DISTORTION COEFFICIENTS */
-                    }
+                if (out_map_distortion) {
+                    addSipKeywords(in_fits_header, "A", (int) ref_header.a_order, ref_header.a);
+                    addSipKeywords(in_fits_header, "B", (int) ref_header.b_order, ref_header.b);
+                    addSipKeywords(in_fits_header, "AP", (int) ref_header.ap_order, ref_header.ap);
+                    addSipKeywords(in_fits_header, "BP", (int) ref_header.bp_order, ref_header.bp);
                 }
             }
             if (in_using_cd) {
