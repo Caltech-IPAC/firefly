@@ -1,7 +1,7 @@
 import {useStoreConnector} from 'firefly/ui/SimpleComponent';
 import {dispatchAddPreference, getPreference} from 'firefly/core/AppDataCntlr';
 import React from 'react';
-import {Button, Snackbar} from '@mui/joy';
+import {Button, Snackbar, useTheme} from '@mui/joy';
 import {Popper} from '@mui/base/Popper'; // transitive dependency of @mui/joy; used internally by Tooltip
 import TipsAndUpdates from '@mui/icons-material/TipsAndUpdates';
 import {bool, func, object, string} from 'prop-types';
@@ -26,6 +26,7 @@ import {bool, func, object, string} from 'prop-types';
  * @param {object}   [props.sx={}]                    - Additional sx styles merged onto the Snackbar.
  */
 export function GuidedHint({open, onClose, dismissOnClickaway=true, anchorEl, hintText, placement='bottom', sx={}}) {
+    const {vars} = useTheme();
     const handleClose = (e, reason) => {
         if (reason === 'clickaway') {
             if (!dismissOnClickaway) return;
@@ -58,7 +59,7 @@ export function GuidedHint({open, onClose, dismissOnClickaway=true, anchorEl, hi
             anchorEl={anchorEl}
             placement={placement}
             modifiers={[{name: 'offset', options: {offset: [0, 8]}}]}
-            style={{zIndex: 'var(--joy-zIndex-snackbar)'}}
+            style={{zIndex: vars.zIndex.snackbar}}
         >
             <Snackbar
                 open={true}

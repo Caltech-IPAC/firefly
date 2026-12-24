@@ -178,7 +178,7 @@ function CollapsibleSplitContent({sx={}, panelTitle, children, ...props}) {
                             sx={{position: 'absolute', bottom: '100%', right: '-1px', zIndex: 999,
                                 borderBottomLeftRadius: 0, borderBottomRightRadius: 0, borderBottomStyle: 'none',
                                 height: '1.25rem', width: '2.5rem', minHeight: 'auto',
-                                boxShadow: '1px -2px 4px 0px rgba(var(--joy-shadowChannel) / var(--joy-shadowOpacity))',
+                                boxShadow: ({vars}) => `1px -2px 4px 0px rgba(${vars.shadowChannel} / ${vars.shadowOpacity})`,
                                 backgroundColor: 'background.surface'}}>
                     {isOpen ? <ArrowDropDown/> : <ArrowDropUp/>}
                 </IconButton>

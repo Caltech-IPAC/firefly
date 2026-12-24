@@ -33,8 +33,8 @@ export function InputAreaFieldView({ visible=true,label,tooltip,value,
                                       onChange: (ev) => onChange?.(ev),
                                       onBlur: (ev) => onBlur?.(ev),
                                       sx: {
-                                          '--Textarea-placeholderColor': placeholderHighlight ?
-                                              'var(--joy-palette-warning-plainColor)' : 'inherit'
+                                          '--Textarea-placeholderColor': (theme) => placeholderHighlight ?
+                                              theme.vars.palette.warning.plainColor : 'inherit'
                                       },
                                       ...slotProps?.textArea
                                   }

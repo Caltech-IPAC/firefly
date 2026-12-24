@@ -35,8 +35,6 @@ import MoreHorizIcon from '@mui/icons-material/MoreHoriz';
 import {FilterButton} from 'firefly/visualize/ui/Buttons.jsx';
 
 
-export const headerStyle = {fontSize:'var(--joy-fontSize-sm)', fontWeight:'var(--joy-fontWeight-md)'};  // maybe faulty becuase it's translated from Typography title-sm, which is dynamic.
-
 /**
  * Pixel heights of the rows making up a column header.  fixed-data-table needs the header's
  * total height up front, so these must match what HeaderCell renders.  HeaderText's font size is
@@ -881,13 +879,13 @@ const parseStyles = (styles='') =>  {
 };
 
 
-export function getPxWidth({text, fontSize, fontWeight}) {
+export function getPxWidth({text, fontSize, fontWeight, fontFamily}) {
     const div = document.createElement('div');
 
     // Set the style if given
     if (fontSize)   div.style.fontSize = fontSize + 'px';
     if (fontWeight) div.style.fontWeight = fontWeight + '';
-    div.style.fontFamily = 'var(--joy-fontFamily-body)';
+    if (fontFamily) div.style.fontFamily = fontFamily;
     div.textContent = text;
 
     // Hide the element so it doesn't affect the layout

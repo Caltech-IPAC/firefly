@@ -176,14 +176,16 @@ const clientSideKeys = [WPConst.PREFERENCE_COLOR_KEY, WPConst.GRID_ON,
         ];
 
 
-let defColorTable= '0';
+// The page's default color table. It is unset until Firefly starts: installOptions() in Firefly.js then sets it
+// from the app options.
+let defColorTable;
 
-export const setDefaultImageColorTable= (ct) => defColorTable=ct;
-export const getDefaultImageColorTable= () => defColorTable;
+export const setDefaultImageColorTable = (ct) => defColorTable = ct;
+export const getDefaultImageColorTable = () => defColorTable ?? '0';
 
 const defParams= {
     RequestClass: WEB_PLOT_REQUEST_CLASS,
-    [WPConst.INIT_COLOR_TABLE]: getDefaultImageColorTable,
+    [WPConst.INIT_COLOR_TABLE]: () => defColorTable,
 };
 
 /**
@@ -202,7 +204,10 @@ export class WebPlotRequest extends ServerRequest {
         type && this.setRequestType(type);
         (serviceType && serviceType!==ServiceType.UNKNOWN) && this.setServiceType(serviceType);
         userDesc && this.setParam(WPConst.USER_DESC, userDesc);
-        Object.entries(defParams).forEach(([k,v]) => this.setParam(k,isFunction(v) ? v():v));
+        Object.entries(defParams).forEach(([k, v]) => {
+            const value = isFunction(v) ? v() : v;
+            if (value !== undefined) this.setParam(k, value);
+        });
     }
 
 //======================================================================
@@ -482,7 +487,7 @@ export class WebPlotRequest extends ServerRequest {
     setInitialColorTable(id) { this.setParam(WPConst.INIT_COLOR_TABLE, id + ''); }
 
     /** @return {String} color table id number */
-    getInitialColorTable() { return this.getIntParam(WPConst.INIT_COLOR_TABLE,defColorTable); }
+    getInitialColorTable() { return this.getIntParam(WPConst.INIT_COLOR_TABLE, getDefaultImageColorTable()); }
 
     /**
      * @param rangeValues RangeValues

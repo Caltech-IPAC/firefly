@@ -196,7 +196,7 @@ function tabDivider(size, placeAtEnd=true) {
                 width: 1,
                 [placeAtEnd ? 'right' : 'left']: -3,
                 zIndex: 1,                      //zIndex necessary so the hover does not cover pipe
-                [placeAtEnd ? 'borderRight': 'borderLeft']: '1px solid var(--joy-palette-divider)',
+                [placeAtEnd ? 'borderRight': 'borderLeft']: (theme) => `1px solid ${theme.vars.palette.divider}`,
             },
         }
     };

@@ -158,7 +158,7 @@ function ProjectPart({serviceUrl, masterTableData={}}) {
     const optCatTable = getCatalogOptions(catmaster, getValP(), getValC());
 
     return (
-        <Sheet component={Stack} variant='outlined' sx={{flexGrow:1, borderRadius:'var(--joy-radius-md)'}}>
+        <Sheet component={Stack} variant='outlined' sx={{flexGrow:1, borderRadius: 'md'}}>
             <Stack spacing={1} p={1}>
                 <ListBoxInputField fieldKey='project'
                                    tooltip= 'Select Project'
@@ -208,7 +208,7 @@ function catTableRenderer(opt) {
     return (
         <Stack sx={{
             '& a': {
-                fontSize: 'var(--joy-fontSize-sm)',
+                fontSize: 'sm',
                 fontStyle: 'italic',
                 whiteSpace: 'nowrap'
             }}}>

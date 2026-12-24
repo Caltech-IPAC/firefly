@@ -15,12 +15,16 @@ firefly/
   src/firefly/js/       # Firefly source, shared with main app
   component-library/
     src/                # Library-specific wrappers and entry points
+      entry/            # What a host app imports: FireflyProvider, initFirefly, a stand-in per component and
+                        # per function that needs a running Firefly, and the functions that do not. Runs on a server.
+      browser.js        # The Firefly chunk: everything, with Firefly imported statically. Runs only in a browser.
       charts/
       images/
       tables/
+      theme.js          # Sets Firefly's theme from FireflyProvider's props
       init.js           # initFirefly() implementation
     stories/            # Storybook stories
-    index.js            # Core package entry point
+    index.js            # Core exports (inputs, FieldGroup, initFirefly), re-exported by browser.js
     vite.config.js      # Build config
     .storybook/         # Storybook config
     build.gradle        # Gradle tasks for this subproject
@@ -28,22 +32,44 @@ firefly/
 
 ### Subpath packages
 
-The library is published with multiple entry points to avoid loading heavy dependencies unnecessarily:
+The library is published with four entry points (`src/entry/`), plus the stylesheet (`/styles`). Firefly itself is not an
+entry point: it is the chunk built from `src/browser.js`, which the entry points load in the browser.
 
-| Subpath | Entry file | Why separate |
+| Subpath | Entry file | Contents |
 |---|---|---|
-| `@ipac/firefly-components` | `index.js` | Core: theme, inputs, FieldGroup |
-| `.../tables` | `src/tables/index.js` | Heavy: table state, virtual scroll |
-| `.../charts` | `src/charts/index.js` | Heavy: Plotly.js |
-| `.../images` | `src/images/index.js` | Heavy: FITS processing, WebGL |
+| `@ipac/firefly-components` | `src/entry/index.js` | `FireflyProvider`, `useFirefly`, `initFirefly`, stand-ins for the inputs and FieldGroup, the validators, `validateFieldGroup`, `getFieldGroupResults` |
+| `.../tables` | `src/entry/tables.js` | Stand-ins for `DataTable`, `TableGroup`; `makeFileRequest`, `makeTblRequest`, `dispatchTableSearch`, `dispatchTableAddLocal`, `getTblById`, `getColumnIdx`, `getColumnValues`, `onTableLoaded` |
+| `.../charts` | `src/entry/charts.js` | Stand-ins for `ChartPanel`, `ScatterChart`, `HistogramChart` |
+| `.../images` | `src/entry/images.js` | Stand-ins for `ImagePlot`, `Coverage`; `WebPlotRequest` |
 
-Input components (ValidationField, TargetPanel, etc.) stay in the core package because they are lightweight MUI Joy wrappers with no heavy transitive dependencies.
+Each of these files lists its exports by name, so the package's API is what the four of them say.
 
-### `initFirefly`
+### Entry points and browser.js
 
-Every app using the library must call `initFirefly()` once before rendering any store-connected component. It sets the Firefly server URL and bootstraps the Redux store. In Storybook it is called in `beforeAll` inside `.storybook/preview.jsx`.
+Firefly cannot be imported on a server: it needs `window` and `document`. A server-rendering host (Next.js) imports its pages on the server first, so nothing in `src/entry/` imports Firefly statically.
 
-Store-connected components (`ValidationField`, `TargetPanel`, `ListBoxInputField`, `AutoCompleteInput`, etc.) use `useFieldGroupConnector` and require both `initFirefly()` to have run and a parent `FieldGroup` component to provide the group context.
+- `FireflyProvider` (`src/entry/FireflyProvider.jsx`) and the root's `initFirefly()` both call `loadFirefly()` (`src/entry/load.js`), which loads `browser.js` with a dynamic `import()` in the browser and then starts Firefly through `initFirefly()` in `src/init.js`. That function is the one guard that starts Firefly once per page; a later call with another server URL gets a warning there.
+- A stand-in for a component, made by `lazyComponent()`, renders the provider's `fallback` until Firefly has started, then the real component from the loaded module, inside a `FireflyRoot`.
+- A stand-in for a function, made by `lazyFunction()` (`src/entry/load.js`), throws until Firefly has started, then calls the real function from the loaded module.
+- A function that needs no running Firefly, such as a request builder or a validator, is exported by the entry point itself. Its module, and everything that module imports, ends up in the host app's first download and runs on the host's server, so it must not import Firefly's store, MUI, React components or anything that touches `window` when it loads. `makeFileRequest` and `makeTblRequest` live in `src/firefly/js/tables/TableRequestBuilders.js` for this reason: it imports only lodash. After changing such a function, build the library and check the entry points' chunks (below).
+- A new component needs two things: the real component exported from its area's `index.js`, and a one-line stand-in in the matching `src/entry/` file. The stand-in's last argument says how the component is laid out: `'panel'` fills the size the host gives it, the default takes its own size.
+- A new function that needs a running Firefly also needs two things: the real function exported from its area's `index.js` (or the root `index.js`), and a one-line `lazyFunction()` stand-in in the matching `src/entry/` file.
+- Functions run in the browser's code, which in Next.js means client components. Every built file is marked `'use client'`, so in a React Server Component a function imported from the library is only a reference and cannot be called.
+
+Storybook does not use the entry points. Stories import from `src/` directly, and `.storybook/preview.jsx` calls `initFirefly()` in `beforeAll` and renders each story in a `FireflyRoot`.
+
+### Theme
+
+Everything Firefly draws is inside a `FireflyRoot` (`src/firefly/js/ui/FireflyRoot.jsx`): the Firefly application, its dialogs and expanded view, and each component of this library. It renders one element with Firefly's theme, font, text color and background.
+
+- `FireflyRoot` takes the theme from Firefly's app options, `theme.customized` and `theme.colorMode`, and follows changes to them. `FireflyProvider` sets both from its `theme` and `colorScheme` props (`src/theme.js`).
+- `initFirefly()` sets the app option `embedded`. `FireflyRoot` then passes MUI its own names for everything a theme writes on the page: `--firefly-*` CSS variables, the `data-firefly-color-scheme` attribute and the `firefly-*` storage keys. It also leaves the page's font size alone. Firefly source must therefore read the theme (`theme.vars.palette...`, or `sx` tokens) and never name a `--joy-*` variable.
+- The library build bundles its own copy of MUI and Emotion. React passes a theme down to every MUI component inside it, so with a shared copy a host app's MUI components placed inside Firefly's would get Firefly's theme, and could crash.
+- `scopeGlobalCss` (`vite.config.js`) limits Firefly's `global.css` to the `FireflyRoot` element.
+
+### Inputs
+
+Store-connected inputs (`ValidationField`, `TargetPanel`, `ListBoxInputField`, `AutoCompleteInput`, etc.) use `useFieldGroupConnector` and require both Firefly to have started and a parent `FieldGroup` component to provide the group context.
 
 ---
 
@@ -101,7 +127,9 @@ This runs the full build: `componentLibrary:buildStories` → `war` → `buildJs
 ./gradlew componentLibrary:buildLib
 ```
 
-Compiles the library into `component-library/dist/` with both ES module (`*.js`) and CommonJS (`*.cjs`) outputs, one chunk per entry point (`index`, `tables`, `charts`, `images`). This is what gets published to npm.
+Compiles the library into `component-library/dist/` with both ES module (`*.js`) and CommonJS (`*.cjs`) outputs, one small file per entry point (`index`, `tables`, `charts`, `images`), small chunks they share (the provider, lodash, and the modules of the functions that need no running Firefly, such as the request builders and the validators; Rollup names these chunks after one of the modules in each, and the name can change from one build to the next), and two large chunks, Firefly (`browser`) and Plotly. Every file starts with a `'use client'` banner, so a Next.js host treats the components as client components. This is what gets published to npm.
+
+Both builds of each entry point, `.js` and `.cjs`, must load in plain Node, and must load only the small chunks statically. For that reason lodash is bundled, not external: Node cannot take named imports from a CommonJS package such as lodash. Firefly's source and the library's own find lodash in two `node_modules` folders, so `resolve.dedupe` in `vite.config.js` makes them share one copy. Any other external package that an entry point's chunk imports by name must be an ES module.
 
 ---
 
@@ -111,12 +139,14 @@ Compiles the library into `component-library/dist/` with both ES module (`*.js`)
 ./gradlew componentLibrary:pack
 ```
 
-Builds the library then produces a tarball at `build/firefly-components.tgz`. Use it to test the built package in a consuming project without publishing:
+Builds the library then produces a tarball at `build/firefly-components-v<version>.tgz`. Use it to test the built package in a consuming project without publishing:
 
 ```bash
 # in the consuming project
-yarn add /absolute/path/to/build/firefly-components.tgz
+yarn add /absolute/path/to/build/firefly-components-v<version>.tgz
 ```
+
+This is the only way to exercise `FireflyProvider` and the entry points: Storybook imports from `src/` and skips both. Check a change to `src/entry/` in a host app that server-renders (Next.js) and has React StrictMode on.
 
 > **Yarn cache gotcha.** Yarn caches `.tgz` installs by version number. If you rebuild and repack without bumping the version in `package.json`, consumers will silently get the cached copy. Either bump the version before repacking, or clear the cache first:
 > ```bash
@@ -227,6 +257,8 @@ export default {
 ```
 
 `EXAMPLE_CODE` is documentation, not story code, so it may live at module level.
+
+Write `EXAMPLE_CODE` the way a host app would: import only what the package's entry points export (`src/entry/`), each from its own entry point, e.g. `makeFileRequest` from `@ipac/firefly-components/tables`. Call a function that needs a running Firefly, such as `dispatchTableSearch`, only once `ready` from `useFirefly()` is true. The story itself imports from `src/`, where Firefly has already started.
 
 ### 2. Code tab that shows complete, runnable code
 
