@@ -248,8 +248,10 @@ export const ShowTable = ({viewerId, tbl_group}) => {
 
 export const ToggleLayout = () => {
 
-    const {sideBySide=false} = getComponentState(PINNED_CHART_VIEWER_ID);
-    const canToggle =  getViewerItemIds(getMultiViewRoot(), PINNED_CHART_VIEWER_ID)?.length > 0;
+    // useStoreConnector re-renders the button when the side-by-side setting or the pinned chart count changes.
+    // Both come from a hook because React Compiler caches a value until its inputs change, and this component has no props
+    const sideBySide = useStoreConnector(() => getComponentState(PINNED_CHART_VIEWER_ID)?.sideBySide ?? false);
+    const canToggle = useStoreConnector(() => getViewerItemIds(getMultiViewRoot(), PINNED_CHART_VIEWER_ID)?.length > 0);
     const [modeLabel, modeTitle] = sideBySide ? ['As Tabs', 'Switch to tabs layout'] : ['Side-By-Side', 'Switch to Side-By-Side layout'];
 
     return canToggle &&
@@ -319,7 +321,9 @@ export const PinnedChartPanel = (props) => {
     }
 
     const deletable = viewer.itemIdAry.length > 1;                  // if there are more than 1 chart in the viewer, they should be deletable by default
-    const layoutType= getLayoutType(getMultiViewRoot(), viewerId);
+    // the layout comes from the subscribed viewer, which is a new object each time the user switches single/grid.
+    // React Compiler caches a value until its inputs change, and viewerId is a constant, so the viewer is the input that updates it
+    const layoutType= getLayoutType([viewer], viewerId);
 
     const onChartSelect = (ev,chartId) => {
         if (chartId !== activeItemId) {

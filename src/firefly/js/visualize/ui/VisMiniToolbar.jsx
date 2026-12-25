@@ -152,7 +152,8 @@ function getCorrectPlotView(visRoot, viewer) {
 }
 
 
-const VisMiniToolbarView= memo( ({visRoot,dlCount,manageExpand, expandGrid, modalEndInfo, viewerId, tips, menuItemKeys}) => {
+// dlCount is passed but not read: a change to it makes this memo component re-render when layers are added or removed
+const VisMiniToolbarView= memo( ({visRoot,manageExpand, expandGrid, modalEndInfo, viewerId, tips, menuItemKeys}) => {
     const {apiToolsView}= visRoot;
     const {current:divref}= useRef({element:undefined});
     const [colorDrops,setColorDrops]= useState(true);
@@ -229,7 +230,7 @@ const VisMiniToolbarView= memo( ({visRoot,dlCount,manageExpand, expandGrid, moda
                 tip:tips?.selectArea ?? 'Select drop down: select an area for cropping or statistics' }}/>
 
 
-            <LayerButton pv={pv} dlCount={dlCount}/>
+            <LayerButton pv={pv}/>
 
             <MatchLockDropDown visRoot={visRoot} enabled={enabled} imageStyle={image24x24}
                                visible={mi.matchLockDropDown} />
@@ -288,8 +289,11 @@ export function expand(plotId, grid) {
 const showImagePopup= () => showImageSelPanel('Images');
 
 export function LayerButton({pv}) {
-    const layerCnt=  primePlot(pv) ? (getAllDrawLayersForPlot(getDlAry(),pv.plotId).length + pv.overlayPlotViews.length) : 0;
-    const enabled= Boolean(layerCnt || findUnactivatedRelatedData(pv).length);
+    // useStoreConnector re-renders when layers are added or removed, so the count stays current
+    const {layerCnt, enabled}= useStoreConnector(() => {
+        const layerCnt=  primePlot(pv) ? (getAllDrawLayersForPlot(getDlAry(),pv.plotId).length + pv.overlayPlotViews.length) : 0;
+        return {layerCnt, enabled: Boolean(layerCnt || findUnactivatedRelatedData(pv).length)};
+    }, [pv]);
     return (
         <DrawLayersButton tip='Manipulate overlay display: control color, visibility, and advanced options'
                        enabled={enabled} badgeCount={layerCnt} onClick={showDrawingLayerPopup}/>
@@ -298,7 +302,6 @@ export function LayerButton({pv}) {
 
 LayerButton.propTypes= {
     pv : PropTypes.object,
-    dlCount : PropTypes.number.isRequired // must be here. We don't use directly but it forces an update
 };
 
 
@@ -351,7 +354,7 @@ const SaveRestoreRow= ({sx,image,hips,mi,pv,enabled}) => (
                        onClick={showFitsDownloadDialog.bind(null, 'Load Region')}/>
         <RestoreButton tip='Restore to the defaults'
                        visible={mi.restore}
-                       onClick={() => dispatchRestoreDefaults({plotId:pv.plotId})}/>
+                       onClick={() => dispatchRestoreDefaults({plotId:pv?.plotId})}/>
         <InfoButton tip={getInfoTip(image, hips, pv)}
                        enabled={enabled} visible={mi.directFileAccessData}
                        onClick={(element) => setTimeout( () => showPlotInfoPopup(pv, element ))} />
@@ -372,7 +375,7 @@ const RotateFlipRow= ({image,mi,showRotateLocked,pv,enabled}) => (
 
         <FlipYButton plotView={pv} isIconOn={pv ? pv.flipY : false }
                                 tip='Flip the image on the Y Axis (i.e. Invert X)'
-                                visible={mi.flipImageY && image} onClick={() => dispatchFlip({plotId:pv.plotId})} />
+                                visible={mi.flipImageY && image} onClick={() => dispatchFlip({plotId:pv?.plotId})} />
     </Stack>
 );
 

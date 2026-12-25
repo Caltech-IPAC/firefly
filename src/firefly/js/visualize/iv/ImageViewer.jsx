@@ -55,6 +55,8 @@ function getStoreState(plotId, oldState) {
         plotView: getPlotViewById(vr,plotId),
         drawLayersAry: getAllDrawLayersForPlot(dlRoot(),plotId),
         extRoot: extensionRoot(),
+        // kept in this state, so the viewer re-renders when an extension is added or removed
+        extensionList: getPlotUIExtensionList(plotId),
     };
     return hasStateChanged(plotId,newState,oldState) ? newState : oldState;
 }
@@ -65,7 +67,7 @@ const TEN_SECONDS= 10000;
 export const ImageViewer= memo( ({showWhenExpanded=false, plotId, makeToolbar, makeLegend}) => {
 
     const [mousePlotId, setMousePlotId] = useState(lastMouseCtx().plotId);
-    const {plotView,vr,drawLayersAry} = useStoreConnector( (oldState) => getStoreState(plotId,oldState) );
+    const {plotView,vr,drawLayersAry,extensionList} = useStoreConnector( (oldState) => getStoreState(plotId,oldState) );
     const {current:timeoutRef} = useRef({timeId:undefined});
 
     const deferredDrawLayersAry= useDeferredValue(drawLayersAry);
@@ -101,7 +103,7 @@ export const ImageViewer= memo( ({showWhenExpanded=false, plotId, makeToolbar, m
                          visRoot:vr,
                          drawLayersAry: deferredDrawLayersAry,
                          mousePlotId: deferredMousePlotId,
-                         extensionList: getPlotUIExtensionList(plotId)}} />
+                         extensionList}} />
     );
 });
 

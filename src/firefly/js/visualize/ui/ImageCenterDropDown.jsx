@@ -2,7 +2,7 @@ import {Stack} from '@mui/joy';
 import React, {useState} from 'react';
 import {get} from 'lodash';
 import {dispatchAttachLayerToPlot, dispatchCreateDrawLayer} from '../DrawLayerDispatch';
-import {currentP} from '../PlotViewUtil.js';
+import {currentP, getActivePlotView, primePlot} from '../PlotViewUtil.js';
 import {getDlAry} from '../VisStoreRoots';
 import {isImage} from '../WebPlot.js';
 import {PlotAttribute} from '../PlotAttribute';
@@ -14,6 +14,7 @@ import {getTableGroup} from '../../tables/TableUtil';
 import {TargetPanel} from '../../ui/TargetPanel.jsx';
 import {FieldGroup} from '../../ui/FieldGroup.jsx';
 import CompleteButton from '../../ui/CompleteButton';
+import {useStoreConnector} from '../../ui/SimpleComponent.jsx';
 import {parseWorldPt, pointEquals} from '../Point';
 import {dispatchAddPreference, getPreference} from '../../core/AppDataCntlr';
 import {DropDownSubMenu} from '../../ui/DropDownMenu';
@@ -57,8 +58,10 @@ function  hasTablesWithCoordinates(pv) {
 
 export function ImageCenterDropDown({visRoot:vr, visible, mi}) {
 
-    const {pv,plot}= currentP();
-    const coordTables= hasTablesWithCoordinates(pv);
+    const pv= getActivePlotView(vr);
+    const plot= primePlot(pv);
+    // useStoreConnector re-renders when tables are added or removed, so 'Pan by table row' is enabled correctly
+    const coordTables= useStoreConnector(() => hasTablesWithCoordinates(pv), [pv]);
     const hasSearchTarget= Boolean(
         (get(plot, ['attributes',PlotAttribute.FIXED_TARGET]) && pv.plotViewCtx.displayFixedTarget) ||
                get(plot, ['attributes',PlotAttribute.CENTER_ON_FIXED_TARGET]));

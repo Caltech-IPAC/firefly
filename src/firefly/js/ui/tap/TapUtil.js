@@ -544,6 +544,17 @@ export function getTableNameAlias(tableName) {
     return 'x';
 }
 
+/**
+ * Drop user services that are already in the list, so none shows twice. A user's URL can match a listed service
+ * if it became a default later, or was added in another app on the same host (they share preferences).
+ * @param {Array.<TapService>} userServices
+ * @param {Array.<TapService>} listedServices
+ * @return {Array.<TapService>}
+ */
+export function withoutListedServices(userServices, listedServices) {
+    return userServices.filter(({value}) => !listedServices.some((listed) => listed.value===value));
+}
+
 export function mergeServices(startingServices, additional) {
     if (!hasElements(additional)) return startingServices;
 
@@ -566,19 +577,20 @@ export function mergeServices(startingServices, additional) {
 
 
 
-// let userServices;
-
-export function getTapServices() {
-    const {tap} = getAppOptions();
-    const startingTapServices= hasElements(tap?.services) ? [...tap.services] : makeTAPDefaultServicesByName();
-    const mergedServices= mergeServices(startingTapServices,tap?.additional?.services);
-    mergedServices.push(...getUserServiceAry());
-    return mergedServices;
+/**
+ * @param {Object} [tapOptions] - the tap app options, read from the store when not passed
+ * @param {Array.<TapService>} [userServices] - the services the user entered, read from the store when not passed
+ * @return {Array.<TapService>}
+ */
+export function getTapServices(tapOptions= getAppOptions().tap, userServices= getUserServiceAry()) {
+    const startingTapServices= hasElements(tapOptions?.services) ? [...tapOptions.services] : makeTAPDefaultServicesByName();
+    const mergedServices= mergeServices(startingTapServices,tapOptions?.additional?.services);
+    return [...mergedServices, ...withoutListedServices(userServices, mergedServices)];
 }
 
 const baseName= 'User Entered';
 
-function getUserServiceAry() {
+export function getUserServiceAry() {
     return getPreference(USER_SERVICE_PREFS, []);
 }
 
@@ -594,8 +606,9 @@ export function addUserService(serviceUrl) {
 
     const maxNum = usedNumAry?.length ? Math.max(...usedNumAry) : 0;
     const label= userServices.every( (s) => s.label!==baseName) ? baseName : baseName + ` - ${maxNum + 1}`;
-    userServices.push({ label, serviceId:label.replaceAll(/\s/g,''), value: serviceUrl, userAdded: true});
-    dispatchAddPreference(USER_SERVICE_PREFS, userServices);
+    // store a new array: the service list only updates when the preference is a different array
+    dispatchAddPreference(USER_SERVICE_PREFS,
+        [...userServices, { label, serviceId:label.replaceAll(/\s/g,''), value: serviceUrl, userAdded: true}]);
 }
 
 export function deleteUserService(serviceUrl) {
@@ -707,7 +720,12 @@ export const getServiceHiPS= (serviceUrl) => getTapServiceByURL(serviceUrl)?.hip
 
 
 
-export const getTapServiceOptions= () =>
-    getTapServices().map(({label,value,userAdded=false})=>({label:value, value, labelOnly:label, userAdded}));
-
-export const getServiceNamesAsKey= () => getTapServiceOptions().map(({label}) => label).join('-');
+/**
+ * The TAP services as list box options.
+ * @param {Object} [tapOptions] - see getTapServices
+ * @param {Array.<TapService>} [userServices] - see getTapServices
+ * @return {Array.<Object>}
+ */
+export const getTapServiceOptions= (tapOptions, userServices) =>
+    getTapServices(tapOptions, userServices)
+        .map(({label,value,userAdded=false})=>({label:value, value, labelOnly:label, userAdded}));

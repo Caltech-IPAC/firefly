@@ -16,12 +16,17 @@ import {BeforeButton, DisplayTypeButtonGroup, NextButton } from './Buttons.jsx';
 import {ViewOptionsButton} from './ExpandedOptionsPopup.jsx';
 import {VisMiniToolbar} from './VisMiniToolbar.jsx';
 import {getActivePlotView} from '../PlotViewUtil.js';
+import {useStoreConnector} from '../../ui/SimpleComponent.jsx';
 
 
 export function MultiViewStandardToolbar({visRoot, viewerId, viewerPlotIds, toolbarVariant,
                                           layoutType= 'grid', makeDropDown, useImageList= false,
                                              toolbarStyle={}, showViewerScroll=true}) {
-    
+
+    // useStoreConnector re-renders when the layout, scroll setting or hidden images change, so the buttons stay current
+    const viewer= useStoreConnector(() => getViewer(getMultiViewRoot(), viewerId), [viewerId]);
+    const hasHiddenImages= useStoreConnector(() => getViewerItemIds(getMultiViewRoot(),EXPANDED_MODE_RESERVED+HIDDEN).length>0);
+
     let cIdx= viewerPlotIds.findIndex( (plotId) => plotId===visRoot.activePlotId);
 
     if (cIdx<0) cIdx= 0;
@@ -30,10 +35,7 @@ export function MultiViewStandardToolbar({visRoot, viewerId, viewerPlotIds, tool
     let multipleForImageList= moreThanOne;
     const nextIdx= cIdx===viewerPlotIds.length-1 ? 0 : cIdx+1;
     const prevIdx= cIdx ? cIdx-1 : viewerPlotIds.length-1;
-    const viewer= getViewer(getMultiViewRoot(), viewerId);
-    if (!multipleForImageList) {
-        multipleForImageList= getViewerItemIds(getMultiViewRoot(),EXPANDED_MODE_RESERVED+HIDDEN).length>0;
-    }
+    if (!multipleForImageList) multipleForImageList= hasHiddenImages;
     const layout= viewer?.layout ?? 'grid';
     const scroll= viewer?.scroll ?? false;
 

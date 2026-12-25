@@ -28,7 +28,7 @@ export const ImageExpandedMode= memo(({closeFunc,insideFlex=true,viewerId, force
 
     if (vr.expandedMode===ExpandType.COLLAPSE) return false;
     const layoutType= vr.expandedMode===ExpandType.GRID ? 'grid' : 'single';
-    const viewer=  getViewer(getMultiViewRoot(),EXPANDED_MODE_RESERVED);
+    const viewer=  getViewer(multiViewRoot,EXPANDED_MODE_RESERVED);
     const foundViewerId= viewerId || viewer?.viewerId;
     return (
         <MultiImageViewerView viewerPlotIds={getExpandedViewerItemIds(multiViewRoot)}

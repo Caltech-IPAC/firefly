@@ -19,11 +19,13 @@ export function TimeRangePanel({initArgs, panelActive=true, turnOnPanel, sx={},
                                    minLabel='Start Time', maxLabel='End Time',
                                    fromTip="'from' time", toTip="'to' time",
                                    fixedTimeMode, minExamples, maxExamples,}) {
-    const {setFld,getFld,getVal} = useContext(FieldGroupCtx);
+    const {setFld,getFld} = useContext(FieldGroupCtx);
     const [getExposureTimeMode] = useFieldGroupValue(TimeMode); //user-controlled through RadioGroupInputField
     const timeMode = fixedTimeMode || getExposureTimeMode(); // if no fixed time mode passed, time mode is as chosen by user
 
-    useFieldGroupRerender([minKey,maxKey]);
+    const fields= useFieldGroupRerender([minKey,maxKey]);
+    const minVal= fields[minKey]?.value;
+    const maxVal= fields[maxKey]?.value;
 
     useEffect(() => {
         const timeMode = initArgs?.urlApi?.exposureTimeMode || ISO;
@@ -69,9 +71,9 @@ export function TimeRangePanel({initArgs, panelActive=true, turnOnPanel, sx={},
                     label={minLabel}
                     tooltip={fromTip}
                     makePicker={
-                        makeDatePickerPopup(minLabel, getVal(minKey), timeMode,
+                        makeDatePickerPopup(minLabel, minVal, timeMode,
                             (value) => setNewTimeValue(minKey,value) )}
-                    value={initArgs?.urlApi?.exposureMin || getVal(minKey)}
+                    value={initArgs?.urlApi?.exposureMin || minVal}
                     isTimeModeFixed={Boolean(fixedTimeMode)}
                     examples={minExamples}/>
                 <TimePanel
@@ -80,9 +82,9 @@ export function TimeRangePanel({initArgs, panelActive=true, turnOnPanel, sx={},
                     label={maxLabel}
                     tooltip={toTip}
                     makePicker={
-                        makeDatePickerPopup(maxLabel, getVal(maxKey), timeMode,
+                        makeDatePickerPopup(maxLabel, maxVal, timeMode,
                             (value) => setNewTimeValue(maxKey,value) )}
-                    value={initArgs?.urlApi?.exposureMax || getVal(maxKey)}
+                    value={initArgs?.urlApi?.exposureMax || maxVal}
                     isTimeModeFixed={Boolean(fixedTimeMode)}
                     examples={maxExamples}/>
             </Stack>

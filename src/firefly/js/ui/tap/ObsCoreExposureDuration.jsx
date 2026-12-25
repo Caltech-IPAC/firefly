@@ -1,8 +1,8 @@
 import {Divider, FormControl, FormLabel, Stack, Typography} from '@mui/joy';
 import {bool, shape, string, object} from 'prop-types';
-import React, {useContext, useEffect, useState} from 'react';
+import React, {useContext, useEffect, useMemo} from 'react';
 import Validate, {maximumPositiveFloatValidator, minimumPositiveFloatValidator} from '../../util/Validate.js';
-import {FieldGroupCtx, ForceFieldGroupValid} from '../FieldGroup.jsx';
+import {ForceFieldGroupValid} from '../FieldGroup.jsx';
 import {ListBoxInputField} from '../ListBoxInputField.jsx';
 import {useFieldGroupRerender, useFieldGroupValue, useFieldGroupWatch} from '../SimpleComponent.jsx';
 import {checkExposureTime, convertISOToMJD} from '../TimeUIUtil.js';
@@ -11,9 +11,8 @@ import {ConstraintContext, makeAdqlQueryRangeFragment, siaQueryRange} from './Co
 import {TimeRangePanel} from './TimeRangePanel.jsx';
 import {
     DebugObsCore, getPanelPrefix, makeCollapsibleCheckHeader, makeFieldErrorList,
-    makePanelStatusUpdater,
-    SmallFloatNumericWidth
-} from './TableSearchHelpers.jsx';
+    makePanelConstraintResult,
+    SmallFloatNumericWidth, useCheckHeaderPanel, usePanelConstraintFragment} from './TableSearchHelpers.jsx';
 import {getTableNameAlias, makeFullyQualifiedColumn, tapHelpId} from './TapUtil.js';
 
 const START_EXP_GREATER_MSG= 'exposure time max must be greater than time min';
@@ -122,33 +121,31 @@ const fldListAry= ['exposureSinceValue', 'exposureLengthMin', 'exposureLengthMax
             'exposureMin', 'exposureMax', 'exposureSinceOptions', 'exposureRangeType'];
 
 export function ExposureDurationSearch({initArgs, slotProps,useSIAv2, showLengthInput=true, tableName}) {
-    const {getVal,makeFldObj}= useContext(FieldGroupCtx);
-    const {setConstraintFragment, doingUpload=false}= useContext(ConstraintContext);
-    const [constraintResult, setConstraintResult] = useState({});
-    useFieldGroupRerender([...fldListAry, ...collapsibleCheckHeaderKeys] ); // force rerender on any change
+    const {doingUpload=false}= useContext(ConstraintContext);
+    const fields= useFieldGroupRerender([...fldListAry, ...collapsibleCheckHeaderKeys] ); // current values; re-renders when any of them changes
+    const {panelActive, setPanelActive, setPanelOpen}= useCheckHeaderPanel(checkHeaderCtl);
 
     const  {exposureRangeType, exposureSinceValue, exposureSinceOptions, exposureLengthMin, exposureLengthMax}= initArgs?.urlApi ?? {};
     const apiTurnOn= Boolean(exposureRangeType || exposureSinceValue || exposureSinceOptions || exposureLengthMin || exposureLengthMax);
 
-    const turnOnPanel= () => checkHeaderCtl.setPanelActive(true);
+    const turnOnPanel= () => setPanelActive(true);
 
-    const isRange= getVal('exposureRangeType') === 'range';
-    const updatePanelStatus= makePanelStatusUpdater(checkHeaderCtl.isPanelActive(), panelValue);
+    const rangeType= fields.exposureRangeType?.value;
+    const isRange= rangeType === 'range';
 
-    useEffect(() => {
-        const constraints= makeExposureConstraints(getVal('exposureRangeType'), makeFldObj( fldListAry), doingUpload, tableName);
-        updatePanelStatus(constraints, constraintResult, setConstraintResult,useSIAv2);
-    });
+    const constraintResult= useMemo(() =>
+        makePanelConstraintResult({
+            panelActive, panelTitle:panelValue, useSIAv2,
+            constraints: makeExposureConstraints(rangeType, fields, doingUpload, tableName),
+        }),
+        [panelActive, rangeType, fields, doingUpload, tableName, useSIAv2]);
 
-    useEffect(() => {
-        setConstraintFragment(panelPrefix, constraintResult);
-        return () => setConstraintFragment(panelPrefix, '');
-    },[constraintResult]);
+    usePanelConstraintFragment(panelPrefix, constraintResult);
 
     useEffect(() => {
         if (!apiTurnOn) return;
         turnOnPanel();
-        checkHeaderCtl.setPanelOpen(true);
+        setPanelOpen(true);
     }, [apiTurnOn]);
 
 
@@ -158,7 +155,7 @@ export function ExposureDurationSearch({initArgs, slotProps,useSIAv2, showLength
         <CollapsibleCheckHeader title={panelTitle} helpID={tapHelpId(panelPrefix)}
                                 message={constraintResult?.simpleError??''} initialStateOpen={false}>
             <div style={{marginTop: 5}}>
-                <ForceFieldGroupValid forceValid={!checkHeaderCtl.isPanelActive()}>
+                <ForceFieldGroupValid forceValid={!panelActive}>
                     <Stack direction='column' spacing={2}>
                         <ListBoxInputField
                             {...{fieldKey:'exposureRangeType', options: exposureRangeOptions,
@@ -167,15 +164,15 @@ export function ExposureDurationSearch({initArgs, slotProps,useSIAv2, showLength
                                 ...slotProps?.exposureRangeType
                             }} />
                         {isRange
-                            ? <TimeRangePanel {...{initArgs, turnOnPanel, panelActive:checkHeaderCtl.isPanelActive()||apiTurnOn,
+                            ? <TimeRangePanel {...{initArgs, turnOnPanel, panelActive:panelActive||apiTurnOn,
                                 fromTip:"'Exposure start from' time (t_min)",
                                 toTip:"'Exposure end to' time (t_min)",
                                 ...slotProps?.exposureTimeRange}}/>
-                            : <ExposureSince {...{initArgs, turnOnPanel, panelActive:checkHeaderCtl.isPanelActive()||apiTurnOn,
+                            : <ExposureSince {...{initArgs, turnOnPanel, panelActive:panelActive||apiTurnOn,
                                 ...slotProps?.exposureSince}} />
                         }
                         {showLengthInput &&
-                            <ExposureLength {...{initArgs, turnOnPanel, panelActive: checkHeaderCtl.isPanelActive()||apiTurnOn}}/>}
+                            <ExposureLength {...{initArgs, turnOnPanel, panelActive: panelActive||apiTurnOn}}/>}
                         <DebugObsCore {...{constraintResult}}/>
                     </Stack>
                 </ForceFieldGroupValid>

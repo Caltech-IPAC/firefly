@@ -78,7 +78,8 @@ export default function makeWebpackConfig(config) {
     }
 
     const globalProps = getGlobalProps(script_names, config.name);
-    const useReactCompiler    = globalProps.USE_REACT_COMPILER  === 'true';
+    // set by __$useReactCompiler in app.config; globalProps values are JSON-stringified
+    const useReactCompiler    = globalProps.useReactCompiler  === JSON.stringify('true');
 
     /*
      * creating the webpackConfig based on the project's config for webpack to work on.

@@ -54,12 +54,15 @@ function getState() {
 export function ExpandedTools({closeFunc}) {
 
     const {expandedMode,activePlotId, singleAutoPlay, plotViewAry}= useStoreConnector(getState);
-    const viewer= getViewer(getMultiViewRoot(), viewerId);
+    // useStoreConnector re-renders when these change, so the scroll switch and paging buttons stay current
+    const viewer= useStoreConnector(() => getViewer(getMultiViewRoot(), viewerId));
+    const expandedItemIds= useStoreConnector(() => getExpandedViewerItemIds(getMultiViewRoot()));
     const scroll= viewer?.scroll ?? false;
     const plotIdAry= viewer.itemIdAry;
     const single= plotViewAry?.length===1;
 
-    const getPlotTitle = (plotId) => primePlot(visRoot(),plotId)?.title ?? '';
+    // uses the subscribed plotViewAry, so the paging titles update when an image finishes loading
+    const getPlotTitle = (plotId) => primePlot(plotViewAry,plotId)?.title ?? '';
 
 
     return (
@@ -78,7 +81,7 @@ export function ExpandedTools({closeFunc}) {
                             }
                             {createOptions(expandedMode,singleAutoPlay, plotIdAry)}
                             <PagingControl
-                                viewerItemIds={getExpandedViewerItemIds(getMultiViewRoot())}
+                                viewerItemIds={expandedItemIds}
                                 activeItemId={activePlotId}
                                 isPagingMode={expandedMode===ExpandType.SINGLE}
                                 getItemTitle={getPlotTitle}
@@ -125,8 +128,9 @@ export const ViewerScroll= ({viewerId,count,checked}) => (
 
 
 function WhichView({expandedMode}) {
-    const showViewButtons= getExpandedViewerItemIds(getMultiViewRoot()).length>1 ||
-                 getViewerItemIds(getMultiViewRoot(),EXPANDED_MODE_RESERVED+HIDDEN).length>0;
+    // useStoreConnector re-renders when this changes, so the buttons show or hide as images are added or removed
+    const showViewButtons= useStoreConnector(() => getExpandedViewerItemIds(getMultiViewRoot()).length>1 ||
+                 getViewerItemIds(getMultiViewRoot(),EXPANDED_MODE_RESERVED+HIDDEN).length>0);
         
     const value= expandedMode===ExpandType.SINGLE ? 'one' : 'grid';
     return (

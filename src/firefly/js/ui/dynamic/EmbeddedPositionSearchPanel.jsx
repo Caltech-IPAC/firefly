@@ -1,5 +1,5 @@
 import {Box, Sheet, Stack, Typography} from '@mui/joy';
-import React, {useContext, useEffect, useState} from 'react';
+import React, {useContext, useEffect, useMemo, useState} from 'react';
 import PropTypes, {oneOf, bool, string, number, arrayOf, object, func, shape, elementType, node} from 'prop-types';
 import {defaultsDeep, isString} from 'lodash';
 import {SelectedShape} from '../../drawingLayers/SelectedShape';
@@ -393,9 +393,10 @@ const Header = function({
     boxSizeXKey, boxSizeYKey, boxRotationKey
 }) {
     const {groupKey} = useContext(FieldGroupCtx);
-    const reqObj = getFieldGroupResults(groupKey,true);
-
-    useFieldGroupRerender([targetKey,sizeKey,polygonKey,searchTypeKey, searchTypeToggleOptions, boxSizeXKey, boxSizeYKey, boxRotationKey]);
+    // no field list: the summary also shows uploadInfo, and an app's getSearchType may read any field
+    const fields= useFieldGroupRerender();
+    // getFieldGroupResults reads the store, so depend on fields to recompute when one changes
+    const reqObj = useMemo(() => fields && getFieldGroupResults(groupKey,true), [fields, groupKey]);
 
     return (
         isOpen ?

@@ -135,14 +135,18 @@ export function detachSelectAreaRelatedLayers(pv, allPlots = true, selectId = Se
 
 const image24x24={width:24, height:24};
 
-export const SelectAreaButton= ({pv:plotView,tip,visible=true,modalEndInfo,imageStyle= image24x24, style, text, color, variant}) => (
+export const SelectAreaButton= ({pv:plotView,tip,visible=true,modalEndInfo,imageStyle= image24x24, style, text, color, variant}) => {
+    // useStoreConnector re-renders when the selected shape changes, so the icon matches it
+    const iconOn= useStoreConnector(() => getSelectedAreaIcon());
+    return (
         <SimpleLayerOnOffButton {...{plotView, typeId:SelectArea.TYPE_ID, style, text, color, variant,
-            tip, iconOn:getSelectedAreaIcon(), iconOff:getSelectedAreaIcon(false),
+            tip, iconOn, iconOff:getSelectedAreaIcon(false),
             useDropDownIndicator: modalEndInfo?.key!=='SelectArea',
             dropPosition:{left:3,bottom:-2},
             visible, imageStyle, modalEndInfo, modalLayer:true,
             dropDown: <SelectAreaDropDownView {...{plotView, modalEndInfo}} />}} />
     );
+};
 
 
 

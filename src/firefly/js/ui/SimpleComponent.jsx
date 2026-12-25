@@ -167,33 +167,31 @@ export function useFieldValueOnly(fieldKey, def, gk) {
 
 
 /**
- * This hook will force a rerender if certain fields change
+ * Re-renders when any of the given fields changes, and returns them, keyed by field key.
+ *
+ * Read values from the returned object (`fields[key]?.value`), not with FieldGroupCtx getVal():
+ * getVal is the same function on every render, so React Compiler caches what it returns.
+ * The returned object is new only when one of the fields changes.
+ *
  * @param {Array.<String>} [fldNameAry] - array of field name keys, if undefined then rerender if any field in the group changes
  * @param {String} [gk] - the groupKey if not set then it is retrieved from context, the normal use is to not pass this parameter
+ * @return {Object.<String,FieldGroupField>} the fields, keyed by field key
  */
 export function useFieldGroupRerender(fldNameAry=[], gk) {
     const context= useContext(FieldGroupCtx);
     const groupKey= gk || context.groupKey;
-    const setValueToState= useState(undefined)[1]; // use state here is just to force re-renders on value change
-    let mounted= true;
-    const getFs= () => fldNameAry.length ? makeFieldsObject(groupKey,fldNameAry) : getGroupFields(groupKey);
-    // const getFs= () => getGroupFields(groupKey);
-    let value= getFs();
+    const getFields= () => (fldNameAry.length ? makeFieldsObject(groupKey,fldNameAry) : getGroupFields(groupKey)) ?? {};
+    const [fields, setFields]= useState(getFields);
     useEffect(() => {
-        const updater= () => {
-            if (!mounted) return;
-            const newValue= getFs();
-            if (!shallowequal(newValue,value)) {
-                setValueToState(newValue);
-                value= newValue;
-            }
+        const syncFields= () => {
+            const newFields= getFields();
+            setFields((prevFields) => shallowequal(newFields,prevFields) ? prevFields : newFields);
         };
-        const remover= FieldGroupUtils.bindToStore(groupKey, updater);
-        return () => {
-            mounted= false;
-            remover();
-        };
-    },[]);
+        // child fields mount (and set their initial values) before this effect subscribes, so sync once now
+        syncFields();
+        return FieldGroupUtils.bindToStore(groupKey, syncFields);
+    },[groupKey]); // eslint-disable-line react-hooks/exhaustive-deps
+    return fields;
 }
 
 

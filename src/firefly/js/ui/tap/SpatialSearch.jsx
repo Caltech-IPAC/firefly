@@ -1,6 +1,6 @@
 import {Box, FormLabel, Stack, Typography} from '@mui/joy';
 import {object, bool, string, func, number, shape} from 'prop-types';
-import React, {useContext, useEffect, useState} from 'react';
+import React, {useContext, useEffect, useMemo, useState} from 'react';
 import {ColsShape, getColValidator} from '../../charts/ui/ColumnOrExpression.jsx';
 import {getAppOptions} from '../../core/AppDataCntlr.js';
 import {ServerParams} from '../../data/ServerParams.js';
@@ -24,11 +24,10 @@ import {RadioGroupInputField} from '../RadioGroupInputField.jsx';
 import {useFieldGroupRerender, useFieldGroupValue, useFieldGroupWatch, useFieldValueOnly} from '../SimpleComponent.jsx';
 import {SizeInputFields} from '../SizeInputField.jsx';
 import {DEF_TARGET_PANEL_KEY} from '../TargetPanel.jsx';
-import {ConstraintContext} from './Constraints.js';
 import {ROW_POSITION, SEARCH_POSITION} from './Cutout';
 import {getDataServiceOption} from './DataServicesOptions';
 import {DebugObsCore, getPanelPrefix, makeCollapsibleCheckHeader, makeConstraintEntry, makeEmptyConstraints,
-    makeFieldErrorList} from './TableSearchHelpers.jsx';
+    makeFieldErrorList, useCheckHeaderPanel, usePanelConstraintFragment} from './TableSearchHelpers.jsx';
 import {showUploadTableChooser} from '../UploadTableChooser.js';
 import {
     makeFullyQualifiedColumn, getTableNameAlias, getColumnAttribute,
@@ -120,13 +119,13 @@ export function SpatialSearch({sx, cols, serviceUrl, serviceLabel, serviceId, co
     const {canUpload=false}= capabilities ?? {};
     const showCenterColumns = !obsCoreEnabled && cols;
 
-    const {setConstraintFragment}= useContext(ConstraintContext);
-    const {setVal,getVal,makeFldObj}= useContext(FieldGroupCtx); // don't set these functions in dependencies
+    const {setVal,getVal}= useContext(FieldGroupCtx); // don't set these functions in dependencies
     const [getUploadInfo, setUploadInfo]= useFieldGroupValue('uploadInfo');
     const [getDefaultsColumnsId, setDefaultsColumnsId]= useFieldGroupValue('spatialDefaultsColumnsId');
     const [posDefaultOpenMsg, setPosDefaultOpenMsg]= useState(true);
 
-    useFieldGroupRerender([...fldListAry, ...collapsibleCheckHeaderKeys]); // force rerender on any change
+    const fields= useFieldGroupRerender([...fldListAry, ...collapsibleCheckHeaderKeys]); // current values; re-renders when any of them changes
+    const {panelActive, setPanelActive}= useCheckHeaderPanel(checkHeaderCtl);
 
     const uploadInfo= getUploadInfo() || undefined;
 
@@ -140,14 +139,14 @@ export function SpatialSearch({sx, cols, serviceUrl, serviceLabel, serviceId, co
             setVal(SpatialMethod,CONE_CHOICE_KEY);
             setVal(SpatialRegOp, urlApi[SpatialRegOp] ?? SpatialRegOpType.CONTAINS_POINT);
             setVal(DEF_TARGET_PANEL_KEY,searchParams.wp);
-            checkHeaderCtl.setPanelActive(true);
+            setPanelActive(true);
         }
         if (searchParams.corners || urlApi.polygon) {
             setVal(SpatialMethod,POLY_CHOICE_KEY);
             setVal(SpatialRegOp, urlApi[SpatialRegOp] ?? SpatialRegOpType.CENTER_CONTAINED);
             setVal('imageCornerCalc', 'user');
             setVal(PolygonCorners, searchParams.corners || urlApi.polygon);
-            checkHeaderCtl.setPanelActive(true);
+            setPanelActive(true);
         }
         if (searchParams.uploadInfo) {
             if (!canUpload) return;
@@ -159,12 +158,12 @@ export function SpatialSearch({sx, cols, serviceUrl, serviceLabel, serviceId, co
             setVal(UploadCenterLonColumns, lonCol, {validator: getColValidator(searchParams.uploadInfo.columns, true, false,errMsg), valid: true});
             setVal(UploadCenterLatColumns, latCol, {validator: getColValidator(searchParams.uploadInfo.columns, true, false,errMsg), valid: true});
             setUploadInfo(searchParams.uploadInfo);
-            checkHeaderCtl.setPanelActive(true);
+            setPanelActive(true);
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [searchParams.radiusInArcSec, searchParams.corners, urlApi.polygon, urlApi[SpatialRegOp], searchParams.uploadInfo]);
 
-    const spatialMethod= getVal(SpatialMethod)??CONE_CHOICE_KEY;
+    const spatialMethod= fields[SpatialMethod]?.value ?? CONE_CHOICE_KEY;
     useEffect(() => {
         // if method change from first use effect we need to set the target panel, since it was not rendered
         // this is a separate effect since it has to wait for the method to change
@@ -176,7 +175,7 @@ export function SpatialSearch({sx, cols, serviceUrl, serviceLabel, serviceId, co
     useEffect(() => {
         if (useSIAv2) {
             setVal(posOpenKey, 'open');
-            checkHeaderCtl.setPanelActive(true);
+            setPanelActive(true);
         }
         else if (showCenterColumns) {
             const {lon,lat} = formCenterColumns(columnsModel);
@@ -187,11 +186,11 @@ export function SpatialSearch({sx, cols, serviceUrl, serviceLabel, serviceId, co
             if (lon && lat) setPosDefaultOpenMsg(true);
             setVal(posOpenKey, (noDefaults) ? 'open' : 'closed');
             if (disablePanel) {
-                checkHeaderCtl.setPanelActive(false);
+                setPanelActive(false);
                 setDefaultsColumnsId(undefined);
             }
             else if (columnsModel?.tbl_id!== getDefaultsColumnsId()) {
-                checkHeaderCtl.setPanelActive(!noDefaults);
+                setPanelActive(!noDefaults);
                 setDefaultsColumnsId(columnsModel?.tbl_id);
             }
         }
@@ -200,7 +199,7 @@ export function SpatialSearch({sx, cols, serviceUrl, serviceLabel, serviceId, co
     useFieldGroupWatch([PolygonCorners,DEF_TARGET_PANEL_KEY,RadiusSize,SPATIAL_TYPE],
         ([corners,target,radius],isInit) => {
             if (isInit) return;
-            if (corners||target||radius) checkHeaderCtl.setPanelActive(true);
+            if (corners||target||radius) setPanelActive(true);
         }
     );
 
@@ -228,25 +227,18 @@ export function SpatialSearch({sx, cols, serviceUrl, serviceLabel, serviceId, co
 
     useFieldGroupWatch([cornerCalcType], () => onChangeToPolygonMethod());
 
-    const isSpatialPanelActive = checkHeaderCtl?.isPanelActive();
-
-    const constraintResult = React.useMemo(() => {
-        if (!isSpatialPanelActive) return makeEmptyConstraints();
+    const constraintResult = useMemo(() => {
+        if (!panelActive) return makeEmptyConstraints();
 
         const constraints = makeSpatialConstraints(
-            columnsModel, obsCoreEnabled, makeFldObj(fldListAry),
+            columnsModel, obsCoreEnabled, fields,
             uploadInfo, tableName, canUpload, useSIAv2
         );
 
         return makeConstraintEntry(constraints);
-    }, [isSpatialPanelActive, columnsModel, obsCoreEnabled, uploadInfo, tableName, canUpload,
-        useSIAv2, ...fldListAry.map((v) => getVal(v)),
-    ]);
+    }, [panelActive, columnsModel, obsCoreEnabled, fields, uploadInfo, tableName, canUpload, useSIAv2]);
 
-    useEffect(() => {
-        setConstraintFragment(panelPrefix, constraintResult);
-        return () => setConstraintFragment(panelPrefix, ''); // warning: don't add, setConstraintFragment to dependencies, it will cause infinite loop
-    }, [panelPrefix, constraintResult]);  // eslint-disable-line react-hooks/exhaustive-deps
+    usePanelConstraintFragment(panelPrefix, constraintResult);
 
     if (disablePanel) {
         return (
@@ -266,14 +258,16 @@ export function SpatialSearch({sx, cols, serviceUrl, serviceLabel, serviceId, co
                     slotProps: {polygonPanel: {manageHiPS: false}},
                 }}, slotProps);
 
-    const posHeaderTitle= getVal(CenterLonColumns)===getVal(CenterLatColumns) ? 'Position Column:' : 'Position Columns:';
+    const lonCol= fields[CenterLonColumns]?.value;
+    const latCol= fields[CenterLatColumns]?.value;
+    const posHeaderTitle= lonCol===latCol ? 'Position Column:' : 'Position Columns:';
 
     return (
         <CollapsibleCheckHeader sx={sx} title={panelTitle} helpID={tapHelpId(panelPrefix)}
                                 message={constraintResult?.simpleError ?? ''}
                                 initialStateOpen={true} initialStateChecked={true}>
             <Stack mt='.25' spacing={1}>
-                <ForceFieldGroupValid forceValid={!checkHeaderCtl.isPanelActive()}>
+                <ForceFieldGroupValid forceValid={!panelActive}>
 
                     {!canUpload && (searchParams?.uploadInfo || uploadInfo) &&
                         <Box>
@@ -294,7 +288,7 @@ export function SpatialSearch({sx, cols, serviceUrl, serviceLabel, serviceId, co
                     <SpatialSearchLayout {...{obsCoreEnabled, initArgs, uploadInfo, setUploadInfo, serviceLabel, serviceId,
                         hipsUrl, centerWP, fovDeg, capabilities, slotProps: layoutSlotProps, embeddedInHiPS}} />
                     {showCenterColumns &&
-                        <CenterColumns {...{lonCol: getVal(CenterLonColumns), latCol: getVal(CenterLatColumns),
+                        <CenterColumns {...{lonCol, latCol,
                             headerTitle:posHeaderTitle, openKey:posOpenKey,
                             doQuoteNonAlphanumeric:false,
                             headerPostTitle:'(from the selected table on the right)',

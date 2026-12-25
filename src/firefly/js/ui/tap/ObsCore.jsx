@@ -1,17 +1,16 @@
 import {Box, Stack} from '@mui/joy';
 import Enum from 'enum';
-import React, {useContext, useEffect, useState} from 'react';
+import React, {useContext, useEffect, useMemo} from 'react';
 import {CheckboxGroupInputField} from 'firefly/ui/CheckboxGroupInputField';
 import {ListBoxInputField} from 'firefly/ui/ListBoxInputField';
 import {
-    makeFieldErrorList, getPanelPrefix, LableSaptail, makePanelStatusUpdater,
-    Width_Column, DebugObsCore, makeCollapsibleCheckHeader, SpatialWidth
-} from 'firefly/ui/tap/TableSearchHelpers';
+    makeFieldErrorList, getPanelPrefix, LableSaptail, makePanelConstraintResult,
+    Width_Column, DebugObsCore, makeCollapsibleCheckHeader, SpatialWidth, useCheckHeaderPanel, usePanelConstraintFragment} from 'firefly/ui/tap/TableSearchHelpers';
 import {getTableNameAlias, makeFullyQualifiedColumn, tapHelpId} from 'firefly/ui/tap/TapUtil';
 import {ValidationField} from 'firefly/ui/ValidationField';
 import PropTypes, {bool, string, object, shape, arrayOf} from 'prop-types';
 import {isDefined} from '../../util/WebUtil';
-import {FieldGroupCtx, ForceFieldGroupValid} from '../FieldGroup.jsx';
+import {ForceFieldGroupValid} from '../FieldGroup.jsx';
 import {useFieldGroupRerender, useFieldGroupValue, useFieldGroupWatch} from '../SimpleComponent.jsx';
 import {ConstraintContext} from './Constraints.js';
 import {AutoCompleteInput} from 'firefly/ui/AutoCompleteInput';
@@ -183,8 +182,7 @@ export function ObsCoreSearch({sx, cols, obsCoreMetadataModel, serviceId,
                                   initArgs={}, useSIAv2, slotProps={}}) {
     // obsCoreMetadataModel should be created before the first render. todo: look at DLuiServDescPanel.jsx and ServiceDescriptorPanel.jsx
     const {urlApi={}}= initArgs;
-    const {setConstraintFragment, doingUpload=false}= useContext(ConstraintContext);
-    const {makeFldObj}= useContext(FieldGroupCtx);
+    const {doingUpload=false}= useContext(ConstraintContext);
     const obsCoreCollectionOptions =  getDataServiceOption('obsCoreCollection',serviceId,{});
     const obsCoreCalibrationLevelOptions =  getDataServiceOption('obsCoreCalibrationLevel',serviceId,{});
     const obsCoreSubTypeOptions =  getDataServiceOption('obsCoreSubType',serviceId,{});
@@ -195,15 +193,13 @@ export function ObsCoreSearch({sx, cols, obsCoreMetadataModel, serviceId,
     const apiTurnOn= Boolean(obsCoreCalibrationLevel || obsCoreTypeSelection || obsCoreInstrumentName || obsCoreCollection || obsCoreSubType);
 
 
-    const [constraintResult, setConstraintResult] = useState({});
-    useFieldGroupRerender([...fldListAry, ...collapsibleCheckHeaderKeys]); // force rerender on any change
-
-    const updatePanelStatus= makePanelStatusUpdater(checkHeaderCtl.isPanelActive(), panelValue);
+    const fields= useFieldGroupRerender([...fldListAry, ...collapsibleCheckHeaderKeys]); // current values; re-renders when any of them changes
+    const {panelActive, setPanelActive, setPanelOpen}= useCheckHeaderPanel(checkHeaderCtl);
 
     useFieldGroupWatch(fldListAry,
         (fldValAry,isInit) => {
             if (!isInit && fldValAry.some( (v) => v)) {
-                checkHeaderCtl.setPanelActive(true);
+                setPanelActive(true);
             }
         });
 
@@ -225,19 +221,19 @@ export function ObsCoreSearch({sx, cols, obsCoreMetadataModel, serviceId,
     }
 
 
-    useEffect(() => { // eslint-disable-line react-hooks/exhaustive-deps
-        updatePanelStatus(makeConstraints(hasSubType,makeFldObj(fldListAry), doingUpload, tableName), constraintResult, setConstraintResult,useSIAv2);
-    });
+    const constraintResult= useMemo(() =>
+        makePanelConstraintResult({
+            panelActive, panelTitle:panelValue, useSIAv2,
+            constraints: makeConstraints(hasSubType, fields, doingUpload, tableName),
+        }),
+        [panelActive, hasSubType, fields, doingUpload, tableName, useSIAv2]);
 
-    useEffect(() => {
-        setConstraintFragment?.(panelPrefix, constraintResult);
-        return () => setConstraintFragment?.(panelPrefix, '');
-    }, [constraintResult, setConstraintFragment]);
+    usePanelConstraintFragment(panelPrefix, constraintResult);
 
     useEffect(() => {
         if (!apiTurnOn) return;
-        checkHeaderCtl.setPanelActive(true);
-        checkHeaderCtl.setPanelOpen(true);
+        setPanelActive(true);
+        setPanelOpen(true);
     }, [apiTurnOn]);
 
 
@@ -249,7 +245,7 @@ export function ObsCoreSearch({sx, cols, obsCoreMetadataModel, serviceId,
                                 message={constraintResult?.simpleError??''} sx={sx}
                                 initialStateOpen={false} initialStateChecked={false}>
             <Stack {...{width: SpatialWidth, mt: 1, ...slotProps?.innerStack }}>
-                <ForceFieldGroupValid forceValid={!checkHeaderCtl.isPanelActive()}>
+                <ForceFieldGroupValid forceValid={!panelActive}>
                     <Stack {...{direction:'column', sx:{'& .ff-Input':{width: 300}}, spacing:1}}>
                         {useCalibrationLevel &&
                             <CheckboxGroupInputField fieldKey='obsCoreCalibrationLevel'

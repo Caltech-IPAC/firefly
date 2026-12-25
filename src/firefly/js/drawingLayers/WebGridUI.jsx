@@ -8,6 +8,7 @@ import {object} from 'prop-types';
 import {dispatchModifyCustomField} from '../visualize/DrawLayerDispatch';
 import {dispatchAddPreference,getPreference} from '../core/AppDataCntlr.js';
 import {ListBoxInputFieldView} from '../ui/ListBoxInputField.jsx';
+import {useStoreConnector} from '../ui/SimpleComponent.jsx';
 import {COORDINATE_PREFERENCE} from './WebGrid.js';
 
 export const getUIComponent = (drawLayer,pv) => < WebGridUI drawLayer={drawLayer} pv={pv}/>;
@@ -32,7 +33,9 @@ const coordinateOptionArray = [
  */
 function WebGridUI({drawLayer,pv}) {
 
-   const pref= getPreference(COORDINATE_PREFERENCE);
+   // useStoreConnector re-renders when the coordinate preference changes, so the dropdown shows the user's choice.
+   // React Compiler caches a value until its inputs change, and this read has no inputs
+   const pref= useStoreConnector(() => getPreference(COORDINATE_PREFERENCE));
    return  (
            <ListBoxInputFieldView
                onChange={(ev,newValue) => onCoordinateChange( pv.plotId,drawLayer,newValue) }

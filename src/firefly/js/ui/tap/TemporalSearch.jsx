@@ -1,5 +1,5 @@
 import {Box, Stack} from '@mui/joy';
-import React, {useContext, useEffect, useState} from 'react';
+import React, {useContext, useEffect, useMemo} from 'react';
 import {string,object} from 'prop-types';
 import {ColsShape, ColumnFld, getColValidator} from '../../charts/ui/ColumnOrExpression.jsx';
 import {getColumnIdx} from '../../tables/TableUtil.js';
@@ -10,8 +10,7 @@ import {ConstraintContext} from './Constraints.js';
 import {TimeRangePanel} from './TimeRangePanel.jsx';
 import {
     DebugObsCore, getPanelPrefix, LabelWidth, makeFieldErrorList,
-    makePanelStatusUpdater, Width_Column, makeCollapsibleCheckHeader
-} from './TableSearchHelpers.jsx';
+    makePanelConstraintResult, Width_Column, makeCollapsibleCheckHeader, useCheckHeaderPanel, usePanelConstraintFragment} from './TableSearchHelpers.jsx';
 import {getColumnAttribute, getTableNameAlias, makeFullyQualifiedColumn, maybeQuote, tapHelpId} from './TapUtil.js';
 
 const Temporal = 'Temporal';
@@ -66,8 +65,9 @@ function makeTemporalConstraints(columnsModel, fldObj, doingUpload, tableName) {
         }
     }
 
-    if (!timeFromField.value && !timeToField.value) errList.addError('Time is Required');
-    if (!temporalColumnsField.value) errList.addError('Temporal Columns required');
+    // fields can be missing on the first render, before the field components mount
+    if (!timeFromField?.value && !timeToField?.value) errList.addError('Time is Required');
+    if (!temporalColumnsField?.value) errList.addError('Temporal Columns required');
     errList.checkForError(timeFromField);
     errList.checkForError(timeToField);
     errList.checkForError(temporalColumnsField);
@@ -101,37 +101,33 @@ export function findTimeColumn(columnsTable) {
  * @returns {JSX.Element}
  */
 export function TemporalSearch({cols, columnsModel, tableName}) {
-    const [constraintResult, setConstraintResult] = useState({});
-
-    const {setFld,setVal,getVal,makeFldObj}= useContext(FieldGroupCtx);
-    const {setConstraintFragment, doingUpload= false}= useContext(ConstraintContext);
-    useFieldGroupRerender([...fldAry, ...collapsibleCheckHeaderKeys]); // force rerender on any change
-    const timeCol= getVal(TemporalColumns);
-
-    const updatePanelStatus= makePanelStatusUpdater(checkHeaderCtl.isPanelActive(), panelValue, 'Error in temporal constraints');
+    const {setFld,setVal}= useContext(FieldGroupCtx);
+    const {doingUpload= false}= useContext(ConstraintContext);
+    const fields= useFieldGroupRerender([...fldAry, ...collapsibleCheckHeaderKeys]); // current values; re-renders when any of them changes
+    const {panelActive, isPanelActive, setPanelActive, setPanelOpen}= useCheckHeaderPanel(checkHeaderCtl);
+    const timeCol= fields[TemporalColumns]?.value;
 
     useFieldGroupWatch([TemporalColumns],
         ([tcVal],isInit) => {
-            if (!isInit && !checkHeaderCtl.isPanelActive() && tcVal) {
-                checkHeaderCtl.setPanelActive(true);
+            if (!isInit && !isPanelActive() && tcVal) {
+                setPanelActive(true);
             }
-            if (!checkHeaderCtl.isPanelActive()) return;
+            if (!isPanelActive()) return;
             if (!tcVal) return;
             const timeColumns = tcVal.split(',').map( (c) => c.trim()) ?? [];
             if (timeColumns.length > 1) {
                 setFld(TemporalColumns, {value:tcVal, valid:false, message: 'you may only choose one column'});
             }
-        }, [checkHeaderCtl.isPanelActive()]);
+        }, [panelActive]);
 
-    useEffect(() => {
-        const constraints= makeTemporalConstraints(columnsModel, makeFldObj([TimeFrom,TimeTo,TemporalColumns]), doingUpload, tableName);
-        updatePanelStatus(constraints, constraintResult, setConstraintResult);
-    });
+    const constraintResult= useMemo(() =>
+        makePanelConstraintResult({
+            panelActive, panelTitle:panelValue, defErrorMessage:'Error in temporal constraints',
+            constraints: makeTemporalConstraints(columnsModel, fields, doingUpload, tableName),
+        }),
+        [panelActive, columnsModel, fields, doingUpload, tableName]);
 
-    useEffect(() => {
-        setConstraintFragment(panelPrefix, constraintResult);
-        return () => setConstraintFragment(panelPrefix, '');
-    }, [constraintResult]);
+    usePanelConstraintFragment(panelPrefix, constraintResult);
 
 
     useEffect(() => {
@@ -143,7 +139,7 @@ export function TemporalSearch({cols, columnsModel, tableName}) {
         if (existingTimeCol) timeColExists = cols.some((c) => c.name === existingTimeCol);
         if (!timeColExists) existingTimeCol = findTimeCol;
         setVal(TemporalColumns, existingTimeCol, {validator: getColValidator(cols, true, false, errMsg), valid: true});
-        if (findTimeCol) checkHeaderCtl.setPanelOpen(true);
+        if (findTimeCol) setPanelOpen(true);
     }, [columnsModel]);
 
 
@@ -159,9 +155,9 @@ export function TemporalSearch({cols, columnsModel, tableName}) {
 
     const timeColStr= timeCol ? `(${timeCol})` : '';
     const timeRange= (//  radio field is styled with padding right in consistent with the label part of 'temporal columns' entry
-        <TimeRangePanel {...{turnOnPanel: () => checkHeaderCtl.setPanelActive(true),
-            panelActive:checkHeaderCtl.isPanelActive(),
-            minKey:TimeFrom, maxKey:TimeTo, columnsForTip:[getVal(TemporalColumns)],
+        <TimeRangePanel {...{turnOnPanel: () => setPanelActive(true),
+            panelActive,
+            minKey:TimeFrom, maxKey:TimeTo, columnsForTip:[timeCol],
             fromTip:`'from' time ${timeColStr}`,
             toTip:`'to' time ${timeColStr}`,
             labelStyle:{width:'5rem'},
@@ -172,7 +168,7 @@ export function TemporalSearch({cols, columnsModel, tableName}) {
         <CollapsibleCheckHeader title={title} helpID={tapHelpId(panelPrefix)}
                                 message={constraintResult?.simpleError??''} initialStateOpen={false}>
             <Box sx={{mt:1/2}}>
-                <ForceFieldGroupValid forceValid={!checkHeaderCtl.isPanelActive()}>
+                <ForceFieldGroupValid forceValid={!panelActive}>
                     <Stack spacing={2}>
                         {temporalColumns}
                         {timeRange}

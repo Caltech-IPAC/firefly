@@ -29,8 +29,9 @@ import {ListViewButton} from './Buttons.jsx';
 export function ViewOptionsButton({ title, viewerId=EXPANDED_MODE_RESERVED }) {
     const outOfSyncTip= 'Click to re-add filters after image change';
     const inSyncTip= 'Choose which images to show';
-    const outOfSync= isPlotFilterOrSortOutOfSync(viewerId);
-    const onlySortOutOfSync= isOnlyPlotSortOutOfSync(viewerId);
+    // useStoreConnector re-renders when these change, so the alert and re-sort follow image changes
+    const outOfSync= useStoreConnector(() => isPlotFilterOrSortOutOfSync(viewerId), [viewerId]);
+    const onlySortOutOfSync= useStoreConnector(() => isOnlyPlotSortOutOfSync(viewerId), [viewerId]);
 
     useEffect(() => {
         addExpandFilterSyncWatcher();

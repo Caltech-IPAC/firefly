@@ -11,7 +11,7 @@ import {checkProps} from '../../ui/SimpleComponent';
 import {PlotAttribute} from '../PlotAttribute';
 import {makeMouseStatePayload, fireMouseCtxChange, MouseState} from '../VisMouseSync.js';
 import {dispatchDeletePlotView} from '../ImagePlotDispatch';
-import {currentP, pvEqualExScroll} from '../PlotViewUtil.js';
+import {primePlot, pvEqualExScroll} from '../PlotViewUtil.js';
 import shallowequal from 'shallowequal';
 import {WarningButton} from './Buttons';
 
@@ -63,8 +63,11 @@ export const PvControlsAndFeedback = memo( (props) => {
 );
 
 
+// read from the pv prop, so the tooltip and title update when the warnings change
+const getUserWarnings= (pv) => primePlot(pv)?.attributes[PlotAttribute.USER_WARNINGS] ?? {};
+
 function getWarningsAry(pv) {
-    const warnings= currentP(pv.plotId).plot?.attributes[PlotAttribute.USER_WARNINGS] ?? {};
+    const warnings= getUserWarnings(pv);
     if (isString(warnings)) {
         return [<Typography>{warnings}</Typography>];
     }
@@ -76,7 +79,7 @@ function getWarningsAry(pv) {
 
 
 function WarningsAlert({pv}) {
-    const warnings= currentP(pv.plotId).plot?.attributes[PlotAttribute.USER_WARNINGS] ?? {};
+    const warnings= getUserWarnings(pv);
     const defaultTip= isString(warnings) ? warnings : 'click for warnings';
     const warnAry= getWarningsAry(pv);
     if (!warnAry?.length) return;

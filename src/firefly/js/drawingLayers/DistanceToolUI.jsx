@@ -11,6 +11,7 @@ import {dispatchForceDrawLayerUpdate, dispatchModifyCustomField} from '../visual
 import {DIST_READOUT, getUnitPreference, getUnitStyle, UNIT_NO_PIXEL, UNIT_ALL} from './DistanceTool.js';
 import {hasWCSProjection} from '../visualize/PlotViewUtil';
 import CsysConverter from '../visualize/CsysConverter';
+import {useStoreConnector} from '../ui/SimpleComponent.jsx';
 
 
 export const getUIComponent = (drawLayer,pv) => <DistanceToolUI drawLayer={drawLayer} pv={pv}/>;
@@ -25,7 +26,9 @@ function DistanceToolUI({drawLayer,pv}) {
     const cc = CsysConverter.make(plot);
     const isWorld = hasWCSProjection(cc);
     const unitStyle = getUnitStyle(cc, isWorld);
-    const pref = getUnitPreference(unitStyle);
+    // useStoreConnector re-renders when the unit preference changes, so the radio shows the user's choice.
+    // React Compiler caches a value until its inputs change, and a preference isn't an input of this component
+    const pref = useStoreConnector(() => getUnitPreference(unitStyle), [unitStyle]);
     const options = (unitStyle === UNIT_ALL) ? worldUnit.concat(pixelUnit)
                                              : ((unitStyle === UNIT_NO_PIXEL)? worldUnit : pixelUnit);
 

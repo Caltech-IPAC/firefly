@@ -300,8 +300,11 @@ function SaveBtn({chartId}) {
 }
 
 function FiltersBtn({chartId}) {
-    const tbl_id = getTblIdFromChart(chartId);
-    const {tbl_ui_id} = getTableUiByTblId(tbl_id) || {};
+    // useStoreConnector re-renders when the active trace's table changes, so the filter button opens the right table
+    const {tbl_id, tbl_ui_id} = useStoreConnector(() => {
+        const tbl_id = getTblIdFromChart(chartId);
+        return {tbl_id, tbl_ui_id: getTableUiByTblId(tbl_id)?.tbl_ui_id};
+    }, [chartId]);
     if (tbl_id && tbl_ui_id) {
         return <FilterButton onClick={() => showFilterDialog(tbl_id, tbl_ui_id)}/>;
     } else {
@@ -351,14 +354,13 @@ function ExpandBtn({chartId} ){
 }
 
 export function ActiveTraceSelect({sx={}, chartId, activeTrace}) {
-    const {data} = getChartData(chartId) || [];
-    if (!data || data.length < 2) return null;
+    // subscribed: React Compiler re-runs a store read during render only when chartId or activeTrace
+    // changes, so a renamed trace kept its old label. Returns just the names, so only a name change re-renders
+    const traceNames = useStoreConnector(() => getChartData(chartId)?.data?.map((trace, idx) => get(trace, 'name', `trace ${idx}`)), [chartId]);
+    if (!traceNames || traceNames.length < 2) return null;
 
     return (<ListBoxInputFieldView value={activeTrace}
-                                   options={data.map((trace, idx) => {
-                                       const option = get(trace, 'name', `trace ${idx}`);
-                                       return {label: option, value: idx};
-                                   })}
+                                   options={traceNames.map((name, idx) => ({label: name, value: idx}))}
                                    onChange={(e, newValue) => dispatchSetActiveTrace({chartId, activeTrace: newValue})}
                                    sx={sx}
                                    slotProps={{input: {size: 'sm'}}}

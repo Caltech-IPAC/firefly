@@ -11,6 +11,7 @@ import {ToolbarButton} from '../../ui/ToolbarButton.jsx';
 import {DropDownToolbarButton} from '../../ui/DropDownToolbarButton.jsx';
 import {getDlAry} from '../VisStoreRoots';
 import {clearModalEndInfo, setModalEndInfo} from './ToolbarToolModalEnd.js';
+import {useStoreConnector} from '../../ui/SimpleComponent.jsx';
 
 
 export function SimpleLayerOnOffButton({plotView:pv,sx, tip,typeId,iconOn,iconOff,SvgIconComponent,visible=true,
@@ -20,11 +21,13 @@ export function SimpleLayerOnOffButton({plotView:pv,sx, tip,typeId,iconOn,iconOf
                                             plotTypeMustMatch= false, style={}, enabled= true, imageStyle,
                                             isIconOn, onClick, dropDown, allPlots= true }) {
     const enableButton= Boolean(primePlot(pv)) && enabled;
-    let isOn= isIconOn;
-    if (typeId && pv) {
+    // useStoreConnector re-renders when the layer is added or removed, so the button shows the right on/off state
+    const isLayerOn= useStoreConnector(() => {
+        if (!typeId || !pv) return false;
         const distLayer= getDrawLayerByType(getDlAry(),typeId);
-        isOn=  distLayer && isDrawLayerAttached(distLayer,pv.plotId);
-    }
+        return Boolean(distLayer && isDrawLayerAttached(distLayer,pv.plotId));
+    }, [typeId, pv]);
+    const isOn= (typeId && pv) ? isLayerOn : isIconOn;
     let icon;
     let sxToUse= sx;
     if (SvgIconComponent || !iconOn) {

@@ -5,7 +5,7 @@ import {doFetchTable} from '../../tables/TableUtil';
 import {Logger, logger} from '../../util/Logger';
 import {isDefined} from '../../util/WebUtil';
 import {getServiceSelfDescription} from '../../voAnalyzer/VoCoreUtils';
-import {mergeServices} from './TapUtil';
+import {mergeServices, withoutListedServices} from './TapUtil';
 
 
 /** * @type SiaBrowserState */
@@ -68,10 +68,13 @@ export function getSiaServiceId(serviceUrl) {
     return getSiaServiceLabel(serviceUrl).replaceAll(/\s/g,'');
 }
 
-export const getServiceNamesAsKey= () => getSiaServiceOptions().map(({label}) => label).join('-');
-
-export const getSiaServiceOptions= () =>
-    getSiaServices().map(({label,value,userAdded=false})=>({label:value, value, labelOnly:label, userAdded}));
+/**
+ * @param {Object} [siaOptions] - see getSiaServices
+ * @param {Array} [userServices] - see getSiaServices
+ */
+export const getSiaServiceOptions= (siaOptions, userServices) =>
+    getSiaServices(siaOptions, userServices)
+        .map(({label,value,userAdded=false})=>({label:value, value, labelOnly:label, userAdded}));
 
 const hasElements= (a) => Boolean(isArray(a) && a?.length);
 
@@ -85,17 +88,20 @@ export function getServiceHiPS(serviceUrl) {
 }
 
 
-export function getSiaServices() {
-    const {SIAv2} = getAppOptions();
-    const startingSiaServices= hasElements(SIAv2?.services) ? [...SIAv2.services] : [...SIA_SERVICES_FALLBACK];
-    const mergedServices= mergeServices(startingSiaServices,SIAv2?.additional?.services);
-    mergedServices.push(...getUserServiceAry());
-    return mergedServices;
+/**
+ * @param {Object} [siaOptions] - the SIAv2 app options, read from the store when not passed
+ * @param {Array} [userServices] - the services the user entered, read from the store when not passed
+ * @return {Array}
+ */
+export function getSiaServices(siaOptions= getAppOptions().SIAv2, userServices= getUserServiceAry()) {
+    const startingSiaServices= hasElements(siaOptions?.services) ? [...siaOptions.services] : [...SIA_SERVICES_FALLBACK];
+    const mergedServices= mergeServices(startingSiaServices,siaOptions?.additional?.services);
+    return [...mergedServices, ...withoutListedServices(userServices, mergedServices)];
 }
 
 const baseName= 'User Entered';
 
-function getUserServiceAry() {
+export function getUserServiceAry() {
     return getPreference(USER_SERVICE_PREFS, []);
 }
 
@@ -113,8 +119,8 @@ export function addUserService(serviceUrl) {
 
     const maxNum = usedNumAry?.length ? Math.max(...usedNumAry) : 0;
     const label= userServices.every( (s) => s.label!==baseName) ? baseName : baseName + ` - ${maxNum + 1}`;
-    userServices.push({ label, value: serviceUrl, userAdded: true});
-    dispatchAddPreference(USER_SERVICE_PREFS, userServices);
+    // store a new array: the service list only updates when the preference is a different array
+    dispatchAddPreference(USER_SERVICE_PREFS, [...userServices, { label, value: serviceUrl, userAdded: true}]);
 }
 
 export function deleteUserService(serviceUrl) {
